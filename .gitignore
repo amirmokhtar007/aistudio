@@ -1,8 +1,15 @@
 node_modules/
-build/
-dist/
-coverage/
-.DS_Store
-*.log
-.env*
+.env
+.env.*
 !.env.example
+
+# داده‌ی مشتریان، سفارش‌ها و هش رمز ادمین (شامل فایل‌های WAL و SHM)
+server/data/
+!server/data/.gitkeep
+
+npm-debug.log*
+*.log
+.audit-server.log
+.audit-server.err
+
+*.err

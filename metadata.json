@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "لپ تاپ خانه",
+  "description": "فروشگاه آنلاین و پنل مدیریت لپ‌تاپ خانه",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
