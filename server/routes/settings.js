@@ -28,6 +28,54 @@ function theme(value, fallback) {
   return value === 'dark' || value === 'light' ? value : fallback;
 }
 
+const ROBOTS_ALLOWED = ['index, follow', 'noindex, follow', 'index, nofollow', 'noindex, nofollow'];
+const VERIFY_TOKEN = /^[A-Za-z0-9._-]{6,120}$/;
+
+function cleanText(value, fallback, maxLen = MAX_TEXT) {
+  if (value === undefined || value === null) return fallback;
+  return String(value).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, maxLen);
+}
+function validHttpUrl(raw) {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+function cleanCanonicalUrl(value, fallback) {
+  if (value === undefined || value === null) return { ok: true, value: fallback };
+  const s = String(value).trim().replace(/\/+$/, '');
+  if (!s) return { ok: true, value: '' };
+  if (s.length > 200 || !validHttpUrl(s)) {
+    return { ok: false, error: 'آدرس اصلی سایت باید با http:// یا https:// شروع شود.' };
+  }
+  return { ok: true, value: s };
+}
+function cleanOgImage(value, fallback) {
+  if (value === undefined || value === null) return { ok: true, value: fallback };
+  const s = String(value).trim();
+  if (!s) return { ok: true, value: '' };
+  if (s.length > 300) return { ok: false, error: 'آدرس تصویر اشتراک‌گذاری خیلی طولانی است.' };
+  if (s.startsWith('/') && !s.startsWith('//')) return { ok: true, value: s };
+  if (validHttpUrl(s)) return { ok: true, value: s };
+  return { ok: false, error: 'آدرس تصویر اشتراک‌گذاری باید مسیر محلی (مثل /images/day.webp) یا لینک https:// باشد.' };
+}
+function cleanRobots(value, fallback) {
+  if (value === undefined || value === null) return fallback;
+  const s = String(value).trim();
+  return ROBOTS_ALLOWED.includes(s) ? s : fallback;
+}
+function cleanGoogleVerification(value, fallback) {
+  if (value === undefined || value === null) return { ok: true, value: fallback };
+  const s = String(value).trim();
+  if (!s) return { ok: true, value: '' };
+  if (!VERIFY_TOKEN.test(s)) {
+    return { ok: false, error: 'کد تایید سرچ کنسول نامعتبر است؛ فقط مقدار content را وارد کنید.' };
+  }
+  return { ok: true, value: s };
+}
+
 function toClientShape(row) {
   return {
     siteName: row.site_name,
@@ -50,7 +98,14 @@ function toClientShape(row) {
     showFeatures: !!row.show_features,
     showStats: !!row.show_stats,
     showSellButton: !!row.show_sell_button,
-    showHeroBtn1: !!row.show_hero_btn1
+    showHeroBtn1: !!row.show_hero_btn1,
+    seoTitle: row.seo_title || '',
+    seoDescription: row.seo_description || '',
+    seoKeywords: row.seo_keywords || '',
+    seoCanonicalUrl: row.seo_canonical_url || '',
+    seoOgImage: row.seo_og_image || '/images/day.webp',
+    seoRobots: row.seo_robots || 'index, follow',
+    seoGoogleVerification: row.seo_google_verification || ''
   };
 }
 
@@ -74,6 +129,12 @@ router.put('/', requireAuth, (req, res) => {
       return res.status(400).json({ error: 'ایمیل وارد شده معتبر نیست.' });
     }
   }
+  const canonical = cleanCanonicalUrl(b.seoCanonicalUrl, existing.seo_canonical_url || '');
+  if (!canonical.ok) return res.status(400).json({ error: canonical.error });
+  const ogImage = cleanOgImage(b.seoOgImage, existing.seo_og_image || '/images/day.webp');
+  if (!ogImage.ok) return res.status(400).json({ error: ogImage.error });
+  const gVerify = cleanGoogleVerification(b.seoGoogleVerification, existing.seo_google_verification || '');
+  if (!gVerify.ok) return res.status(400).json({ error: gVerify.error });
 
   db.prepare(`
     UPDATE site_settings SET
@@ -84,6 +145,9 @@ router.put('/', requireAuth, (req, res) => {
       header_bg = @header_bg, card_radius = @card_radius, default_theme = @default_theme,
       show_brands = @show_brands, show_features = @show_features, show_stats = @show_stats,
       show_sell_button = @show_sell_button, show_hero_btn1 = @show_hero_btn1,
+      seo_title = @seo_title, seo_description = @seo_description, seo_keywords = @seo_keywords,
+      seo_canonical_url = @seo_canonical_url, seo_og_image = @seo_og_image,
+      seo_robots = @seo_robots, seo_google_verification = @seo_google_verification,
       updated_at = datetime('now')
     WHERE id = 1
   `).run({
@@ -107,7 +171,14 @@ router.put('/', requireAuth, (req, res) => {
     show_features: b.showFeatures !== undefined ? (b.showFeatures ? 1 : 0) : existing.show_features,
     show_stats: b.showStats !== undefined ? (b.showStats ? 1 : 0) : existing.show_stats,
     show_sell_button: b.showSellButton !== undefined ? (b.showSellButton ? 1 : 0) : existing.show_sell_button,
-    show_hero_btn1: b.showHeroBtn1 !== undefined ? (b.showHeroBtn1 ? 1 : 0) : existing.show_hero_btn1
+    show_hero_btn1: b.showHeroBtn1 !== undefined ? (b.showHeroBtn1 ? 1 : 0) : existing.show_hero_btn1,
+    seo_title: cleanText(b.seoTitle, existing.seo_title || 'لپ تاپ خانه | فروشگاه تخصصی لپ‌تاپ', 120),
+    seo_description: cleanText(b.seoDescription, existing.seo_description || '', 300),
+    seo_keywords: cleanText(b.seoKeywords, existing.seo_keywords || '', 300),
+    seo_canonical_url: canonical.value,
+    seo_og_image: ogImage.value,
+    seo_robots: cleanRobots(b.seoRobots, existing.seo_robots || 'index, follow'),
+    seo_google_verification: gVerify.value
   });
 
   const row = db.prepare('SELECT * FROM site_settings WHERE id = 1').get();

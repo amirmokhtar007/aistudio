@@ -54,7 +54,12 @@ function applySettingsToPage() {
   r.style.setProperty('--blue', s.accentColor);
   r.style.setProperty('--radius', (s.cardRadius || 22) + 'px');
   r.style.setProperty('--header-custom', s.headerBg || '#ffffff');
-  document.title = s.siteName + ' | فروشگاه تخصصی لپ‌تاپ';
+  document.title = s.seoTitle || (s.siteName + ' | فروشگاه تخصصی لپ‌تاپ');
+  const metaDesc = document.querySelector('meta[name="description"]');
+  if (metaDesc && s.seoDescription) {
+    metaDesc.setAttribute('content', s.seoDescription);
+    metaDesc.dataset.homeDesc = s.seoDescription;
+  }
   document.querySelectorAll('.js-site-name').forEach((el) => (el.innerText = s.siteName));
   document.querySelectorAll('.js-phone').forEach((el) => (el.innerText = s.phone));
   document.querySelectorAll('.js-email').forEach((el) => (el.innerText = s.email));
@@ -448,7 +453,7 @@ function renderProductPage() {
   const shopOpen = document.getElementById('shop').classList.contains('open');
   if (!p) {
     ppProductId = null;
-    if (settings && settings.siteName) document.title = settings.siteName + ' | فروشگاه تخصصی لپ‌تاپ';
+    if (settings) document.title = settings.seoTitle || (settings.siteName ? settings.siteName + ' | فروشگاه تخصصی لپ‌تاپ' : document.title);
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc && metaDesc.dataset.homeDesc) metaDesc.setAttribute('content', metaDesc.dataset.homeDesc);
     const oldSchema = document.getElementById('dynamicProductSchema');

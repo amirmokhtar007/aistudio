@@ -1,3 +1,4 @@
+@font-face{font-family:'Vazirmatn';src:url('../fonts/vazirmatn.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
 *{margin:0;padding:0;box-sizing:border-box;font-family:Vazirmatn,Tahoma,Arial,sans-serif}
 :root{--green:#12b76a;--blue:#2563eb;--violet:#7c3aed;--navy:#12295e;--radius:18px;--ctrl-radius:10px;--ease:cubic-bezier(.16,1,.3,1)}
 [data-theme="light"]{--bg:#f4f6fa;--text:#101828;--muted:#5e6a7e;--panel:#ffffff;--panel-2:#f0f3f8;--border:rgba(16,24,40,.11);--border-strong:rgba(16,24,40,.2);--header:var(--header-custom,#ffffff);--shadow:0 14px 34px rgba(16,24,40,.08);--shadow-sm:0 2px 8px rgba(16,24,40,.06)}

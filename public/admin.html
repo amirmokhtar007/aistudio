@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>پنل ادمین | لپ تاپ خانه</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2312b76a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16'/%3E%3C/svg%3E">
-<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<link rel="preload" href="/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
 <link href="css/admin.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
@@ -70,6 +70,7 @@
     <button type="button" class="nav-item" data-page="reviewsPage" onclick="goPage('reviewsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-star"/></svg><span>نظرات</span><span class="badge" id="sideReviewBadge" style="display:none">۰</span></button>
     <button type="button" class="nav-item" data-page="customersPage" onclick="goPage('customersPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-users"/></svg><span>مشتریان</span></button>
     <button type="button" class="nav-item" data-page="customizePage" onclick="goPage('customizePage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-palette"/></svg><span>ظاهر و متن سایت</span></button>
+    <button type="button" class="nav-item" data-page="seoPage" onclick="goPage('seoPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-search"/></svg><span>تنظیمات سئو</span></button>
     <button type="button" class="nav-item" data-page="settingsPage" onclick="goPage('settingsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-settings"/></svg><span>تنظیمات فروشگاه</span></button>
     <a class="nav-item" href="index.html"><svg class="ui-ic" aria-hidden="true"><use href="#ic-globe"/></svg><span>مشاهده سایت</span></a>
     <div class="side-foot">
@@ -219,6 +220,75 @@
           <div class="panel" style="margin-top:16px">
             <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-info"/></svg>راهنما</h3></div>
             <p class="small-note" style="margin-top:0">هر تغییری که در فرم بدهید بلافاصله در پیش‌نمایش سمت چپ دیده می‌شود. بعد از ذخیره، روی «مشاهده سایت» کلیک کنید.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="seoPage" class="page">
+      <div class="custom-grid">
+        <div class="panel">
+          <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-search"/></svg>مدیریت سئو و متاتگ‌ها</h3><span class="meta-live">پیش‌نمایش زنده</span></div>
+          <form id="seoForm" onsubmit="return false">
+            <div class="form-grid">
+              <div class="field" style="grid-column:1/-1">
+                <label>عنوان سئو صفحه اصلی (Title) <span class="char-count" id="seoTitleCount">۰ / ۶۰</span></label>
+                <input id="seo_title" maxlength="120" placeholder="مثلاً لپ تاپ خانه | فروشگاه تخصصی لپ‌تاپ">
+              </div>
+              <div class="field" style="grid-column:1/-1">
+                <label>توضیحات متا (Meta Description) <span class="char-count" id="seoDescCount">۰ / ۱۶۰</span></label>
+                <textarea id="seo_description" rows="3" maxlength="300" placeholder="توضیح کوتاه و جذاب برای نمایش در نتایج گوگل..."></textarea>
+              </div>
+              <div class="field" style="grid-column:1/-1">
+                <label>کلمات کلیدی (با ویرگول انگلیسی یا کامای فارسی جدا کنید)</label>
+                <input id="seo_keywords" maxlength="300" placeholder="خرید لپ تاپ, لپ تاپ گیمینگ, لپ تاپ دانشجویی">
+              </div>
+              <div class="field">
+                <label>آدرس اصلی دامنه (Canonical URL)</label>
+                <input id="seo_canonicalUrl" type="url" maxlength="200" placeholder="https://laptopkhaneh.ir" style="direction:ltr;text-align:left">
+              </div>
+              <div class="field">
+                <label>وضعیت ایندکس ربات‌های گوگل (Robots)</label>
+                <select id="seo_robots">
+                  <option value="index, follow">ایندکس و دنبال‌کردن لینک‌ها (index, follow)</option>
+                  <option value="noindex, follow">عدم ایندکس (noindex, follow)</option>
+                  <option value="index, nofollow">ایندکس بدون دنبال لینک (index, nofollow)</option>
+                  <option value="noindex, nofollow">بستن کامل (noindex, nofollow)</option>
+                </select>
+              </div>
+              <div class="field" style="grid-column:1/-1">
+                <label>تصویر اشتراک‌گذاری (OG Image)</label>
+                <input id="seo_ogImage" maxlength="300" placeholder="/images/day.webp" style="direction:ltr;text-align:left">
+              </div>
+              <div class="field" style="grid-column:1/-1">
+                <label>کد تایید Google Search Console (فقط مقدار content)</label>
+                <input id="seo_googleVerification" maxlength="120" placeholder="مثلاً AbCdEf123456..." style="direction:ltr;text-align:left">
+              </div>
+            </div>
+            <div class="custom-actions">
+              <button class="btn btn-primary btn-auto" type="button" onclick="saveSeoSettings()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-save"/></svg><span>ذخیره تنظیمات سئو</span></button>
+              <button class="btn btn-ghost" type="button" onclick="loadSeoToForm()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-rotate"/></svg><span>بازگردانی</span></button>
+            </div>
+            <p class="small-note">تنظیمات بلافاصله روی صفحه اصلی، صفحات دسته‌بندی، برند، محصولات، نقشه سایت و robots.txt اعمال می‌شوند.</p>
+          </form>
+        </div>
+
+        <div>
+          <div class="panel">
+            <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-globe"/></svg>پیش‌نمایش در نتایج گوگل</h3></div>
+            <div class="serp-preview">
+              <div class="serp-url" id="seoPreviewUrl">laptopkhaneh.ir</div>
+              <div class="serp-title" id="seoPreviewTitle">لپ تاپ خانه | فروشگاه تخصصی لپ‌تاپ</div>
+              <div class="serp-desc" id="seoPreviewDesc">فروشگاه تخصصی لپ‌تاپ خانه: بررسی، مقایسه و خرید لپ‌تاپ‌های گیمینگ، مهندسی، اداری، اولترابوک و دانشجویی با گارانتی معتبر و مشاوره تخصصی خرید.</div>
+            </div>
+          </div>
+          <div class="panel" style="margin-top:16px">
+            <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-info"/></svg>فایل‌های سئو سایت</h3></div>
+            <p class="small-note" style="margin-top:0;margin-bottom:12px">می‌توانید خروجی زنده نقشه سایت و فایل robots.txt را مستقیماً بررسی کنید و آدرس sitemap.xml را در سرچ کنسول ثبت نمایید.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <a class="btn btn-ghost" href="/sitemap.xml" target="_blank" rel="noopener">مشاهده sitemap.xml</a>
+              <a class="btn btn-ghost" href="/robots.txt" target="_blank" rel="noopener">مشاهده robots.txt</a>
+            </div>
           </div>
         </div>
       </div>

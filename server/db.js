@@ -5,7 +5,9 @@ const path = require('path');
 const fs = require('fs');
 const { DatabaseSync } = require('node:sqlite');
 
-const DB_PATH = path.join(__dirname, 'data', 'store.db');
+const DB_PATH = process.env.DB_PATH
+  ? path.resolve(process.env.DB_PATH)
+  : path.join(__dirname, 'data', 'store.db');
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 const rawDb = new DatabaseSync(DB_PATH);
@@ -59,6 +61,8 @@ const db = {
 };
 
 db.pragma('journal_mode = WAL');
+db.pragma('busy_timeout = 5000');
+db.pragma('synchronous = NORMAL');
 db.pragma('foreign_keys = ON');
 
 db.exec(`
@@ -144,14 +148,43 @@ CREATE TABLE IF NOT EXISTS site_settings (
   show_features    INTEGER NOT NULL DEFAULT 1,
   show_stats       INTEGER NOT NULL DEFAULT 1,
   show_sell_button INTEGER NOT NULL DEFAULT 1,
-  show_hero_btn1   INTEGER NOT NULL DEFAULT 1,
-  updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
+  show_hero_btn1          INTEGER NOT NULL DEFAULT 1,
+  seo_title               TEXT NOT NULL DEFAULT 'لپ تاپ خانه | فروشگاه تخصصی لپ‌تاپ',
+  seo_description         TEXT NOT NULL DEFAULT 'فروشگاه تخصصی لپ‌تاپ خانه: بررسی، مقایسه و خرید لپ‌تاپ‌های گیمینگ، مهندسی، اداری، اولترابوک و دانشجویی با گارانتی معتبر و مشاوره تخصصی خرید.',
+  seo_keywords            TEXT NOT NULL DEFAULT 'خرید لپ تاپ, فروشگاه لپ تاپ, لپ تاپ گیمینگ, لپ تاپ مهندسی, لپ تاپ دانشجویی',
+  seo_canonical_url       TEXT NOT NULL DEFAULT '',
+  seo_og_image            TEXT NOT NULL DEFAULT '/images/day.webp',
+  seo_robots              TEXT NOT NULL DEFAULT 'index, follow',
+  seo_google_verification TEXT NOT NULL DEFAULT '',
+  updated_at              TEXT NOT NULL DEFAULT (datetime('now'))
 );
 `);
 
 // مهاجرت‌های سازگاری با نسخه‌های قبلی دیتابیس
-if (!db.prepare('PRAGMA table_info(site_settings)').all().some((c) => c.name === 'show_hero_btn1')) {
+const settingsCols = db.prepare('PRAGMA table_info(site_settings)').all().map((c) => c.name);
+if (!settingsCols.includes('show_hero_btn1')) {
   db.exec('ALTER TABLE site_settings ADD COLUMN show_hero_btn1 INTEGER NOT NULL DEFAULT 1');
+}
+if (!settingsCols.includes('seo_title')) {
+  db.exec("ALTER TABLE site_settings ADD COLUMN seo_title TEXT NOT NULL DEFAULT 'لپ تاپ خانه | فروشگاه تخصصی لپ‌تاپ'");
+}
+if (!settingsCols.includes('seo_description')) {
+  db.exec("ALTER TABLE site_settings ADD COLUMN seo_description TEXT NOT NULL DEFAULT 'فروشگاه تخصصی لپ‌تاپ خانه: بررسی، مقایسه و خرید لپ‌تاپ‌های گیمینگ، مهندسی، اداری، اولترابوک و دانشجویی با گارانتی معتبر و مشاوره تخصصی خرید.'");
+}
+if (!settingsCols.includes('seo_keywords')) {
+  db.exec("ALTER TABLE site_settings ADD COLUMN seo_keywords TEXT NOT NULL DEFAULT 'خرید لپ تاپ, فروشگاه لپ تاپ, لپ تاپ گیمینگ, لپ تاپ مهندسی, لپ تاپ دانشجویی'");
+}
+if (!settingsCols.includes('seo_canonical_url')) {
+  db.exec("ALTER TABLE site_settings ADD COLUMN seo_canonical_url TEXT NOT NULL DEFAULT ''");
+}
+if (!settingsCols.includes('seo_og_image')) {
+  db.exec("ALTER TABLE site_settings ADD COLUMN seo_og_image TEXT NOT NULL DEFAULT '/images/day.webp'");
+}
+if (!settingsCols.includes('seo_robots')) {
+  db.exec("ALTER TABLE site_settings ADD COLUMN seo_robots TEXT NOT NULL DEFAULT 'index, follow'");
+}
+if (!settingsCols.includes('seo_google_verification')) {
+  db.exec("ALTER TABLE site_settings ADD COLUMN seo_google_verification TEXT NOT NULL DEFAULT ''");
 }
 const prodCols = db.prepare('PRAGMA table_info(products)').all().map((c) => c.name);
 if (!prodCols.includes('image')) db.exec("ALTER TABLE products ADD COLUMN image TEXT NOT NULL DEFAULT ''");
@@ -209,5 +242,15 @@ const settingsRow = db.prepare('SELECT id FROM site_settings WHERE id = 1').get(
 if (!settingsRow) {
   db.prepare('INSERT INTO site_settings (id) VALUES (1)').run();
 }
+
+// ثبت تغییرات WAL روی فایل اصلی دیتابیس هنگام توقف سرور
+function closeSafely() {
+  try {
+    rawDb.exec('PRAGMA wal_checkpoint(PASSIVE)');
+    rawDb.close();
+  } catch (_) {}
+}
+process.once('SIGINT', () => { closeSafely(); process.exit(0); });
+process.once('SIGTERM', () => { closeSafely(); process.exit(0); });
 
 module.exports = db;

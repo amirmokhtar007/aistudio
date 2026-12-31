@@ -3,6 +3,7 @@
 
 require('dotenv').config();
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 
@@ -53,14 +54,98 @@ app.all('/api/*', (req, res) => {
   res.status(404).json({ error: 'مسیر مورد نظر پیدا نشد.' });
 });
 
+function getSeoSettings() {
+  const db = require('./db');
+  const row = db.prepare('SELECT site_name, email, phone, seo_title, seo_description, seo_keywords, seo_canonical_url, seo_og_image, seo_robots, seo_google_verification FROM site_settings WHERE id = 1').get() || {};
+  return {
+    siteName: row.site_name || 'لپ تاپ خانه',
+    email: row.email || '',
+    phone: row.phone || '',
+    seoTitle: row.seo_title || `${row.site_name || 'لپ تاپ خانه'} | فروشگاه تخصصی لپ‌تاپ`,
+    seoDescription: row.seo_description || 'فروشگاه تخصصی لپ‌تاپ خانه: بررسی، مقایسه و خرید لپ‌تاپ‌های گیمینگ، مهندسی، اداری، اولترابوک و دانشجویی با گارانتی معتبر و مشاوره تخصصی خرید.',
+    seoKeywords: row.seo_keywords || '',
+    seoCanonicalUrl: String(row.seo_canonical_url || '').trim().replace(/\/+$/, ''),
+    seoOgImage: String(row.seo_og_image || '/images/day.webp').trim(),
+    seoRobots: row.seo_robots || 'index, follow',
+    seoGoogleVerification: String(row.seo_google_verification || '').trim()
+  };
+}
+function resolveAbsoluteUrl(baseUrl, target, fallback = '/images/day.webp') {
+  const raw = target || fallback;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `${baseUrl}${raw.startsWith('/') ? '' : '/'}${raw}`;
+}
+function extraSeoMetaTags(seo) {
+  const tags = [];
+  if (seo.seoKeywords) tags.push(`<meta name="keywords" content="${escapeHtml(seo.seoKeywords)}">`);
+  if (seo.seoGoogleVerification) tags.push(`<meta name="google-site-verification" content="${escapeHtml(seo.seoGoogleVerification)}">`);
+  return tags.length ? '\n' + tags.join('\n') : '';
+}
+function getBaseUrl(req) {
+  const seo = getSeoSettings();
+  if (seo.seoCanonicalUrl && /^https?:\/\//i.test(seo.seoCanonicalUrl)) {
+    return seo.seoCanonicalUrl;
+  }
+  return (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+}
+
+function sendHtmlWithSeo(req, res, fileName, { title, desc, pathSuffix }) {
+  const filePath = path.join(__dirname, '..', 'public', fileName);
+  const seo = getSeoSettings();
+  const baseUrl = getBaseUrl(req);
+  const canonicalUrl = `${baseUrl}${pathSuffix}`;
+  const ogImg = resolveAbsoluteUrl(baseUrl, seo.seoOgImage);
+  let html = fs.readFileSync(filePath, 'utf8');
+  if (title) {
+    html = html.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`);
+    html = html.replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${escapeHtml(title)}$2`);
+    html = html.replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${escapeHtml(title)}$2`);
+  }
+  if (desc) {
+    html = html.replace(/(<meta name="description" content=")[^"]*(")/, `$1${escapeHtml(desc)}$2`);
+    html = html.replace(/(<meta property="og:description" content=")[^"]*(")/, `$1${escapeHtml(desc)}$2`);
+    html = html.replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${escapeHtml(desc)}$2`);
+  }
+  html = html.replace(/(<meta property="og:site_name" content=")[^"]*(")/, `$1${escapeHtml(seo.siteName)}$2`);
+  html = html.replace(/(<meta name="robots" content=")[^"]*(")/, `$1${escapeHtml(seo.seoRobots)}$2`);
+  html = html.replace(/(<link rel="canonical"[^>]*href=")[^"]*(")/, `$1${escapeHtml(canonicalUrl)}$2`);
+  html = html.replace(/(<meta property="og:url"[^>]*content=")[^"]*(")/, `$1${escapeHtml(canonicalUrl)}$2`);
+  html = html.replace(/(<meta property="og:image"[^>]*content=")[^"]*(")/, `$1${escapeHtml(ogImg)}$2`);
+  html = html.replace(/(<meta name="twitter:image"[^>]*content=")[^"]*(")/, `$1${escapeHtml(ogImg)}$2`);
+  const extra = extraSeoMetaTags(seo);
+  if (extra) html = html.replace('</head>', `${extra}\n</head>`);
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(html);
+}
+
+// صفحه اصلی با اعمال زنده تنظیمات سئو از پنل مدیریت
+app.get(['/', '/index.html'], (req, res) => {
+  const seo = getSeoSettings();
+  sendHtmlWithSeo(req, res, 'index.html', {
+    title: seo.seoTitle,
+    desc: seo.seoDescription,
+    pathSuffix: '/'
+  });
+});
+
 // مسیر تمیز و سئو-محور صفحه مشاوره تخصصی خرید لپ‌تاپ
 app.get(['/advice', '/advice/'], (req, res) => {
-  res.sendFile(path.join(__dirname, '..', 'public', 'advice.html'));
+  const seo = getSeoSettings();
+  sendHtmlWithSeo(req, res, 'advice.html', {
+    title: `مشاوره تخصصی خرید لپ‌تاپ | ${seo.siteName}`,
+    desc: '',
+    pathSuffix: '/advice'
+  });
 });
 
 // صفحه پیگیری سفارش با کد رهگیری
 app.get(['/track', '/track/'], (req, res) => {
-  res.sendFile(path.join(__dirname, '..', 'public', 'track.html'));
+  const seo = getSeoSettings();
+  sendHtmlWithSeo(req, res, 'track.html', {
+    title: `پیگیری سفارش | ${seo.siteName}`,
+    desc: '',
+    pathSuffix: '/track'
+  });
 });
 
 // جلوگیری از ایندکس‌شدن پنل مدیریت توسط موتورهای جستجو
@@ -79,9 +164,6 @@ function escapeHtml(v) {
 }
 function escapeXml(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-function getBaseUrl(req) {
-  return (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
 }
 const SEO_CAT_LABEL = {
   gaming: 'گیمینگ',
@@ -218,7 +300,7 @@ function renderCollectionPage(req, res, { mode, slug, h1, title, desc, items, cu
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${escapeHtml(title)}</title>
 <meta name="description" content="${escapeHtml(desc)}">
-<meta name="robots" content="index, follow">
+<meta name="robots" content="${escapeHtml(getSeoSettings().seoRobots)}">${extraSeoMetaTags(getSeoSettings())}
 <meta name="theme-color" content="#12b76a">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2312b76a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16'/%3E%3C/svg%3E">
 <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
@@ -234,7 +316,7 @@ function renderCollectionPage(req, res, { mode, slug, h1, title, desc, items, cu
 <meta name="twitter:description" content="${escapeHtml(desc)}">
 <meta name="twitter:image" content="${escapeHtml(coverImg)}">
 <script type="application/ld+json">${jsonLd}</script>
-<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<link rel="preload" href="/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/css/site.css" rel="stylesheet">
 <script>try{var t=localStorage.getItem('lk-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
@@ -436,13 +518,13 @@ app.get('/product/:id', (req, res) => {
           price: String(priceRial),
           availability
         },
-        aggregateRating: {
-          '@type': 'AggregateRating',
-          ratingValue: String(realAvg),
-          bestRating: '5',
-          ratingCount: String(approvedReviews.length > 0 ? approvedReviews.length : 12)
-        },
         ...(approvedReviews.length ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: String(realAvg),
+            bestRating: '5',
+            ratingCount: String(approvedReviews.length)
+          },
           review: approvedReviews.slice(0, 5).map((r) => ({
             '@type': 'Review',
             author: { '@type': 'Person', name: r.author_name },
@@ -469,7 +551,7 @@ app.get('/product/:id', (req, res) => {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${escapeHtml(title)}</title>
 <meta name="description" content="${escapeHtml(desc)}">
-<meta name="robots" content="index, follow">
+<meta name="robots" content="${escapeHtml(getSeoSettings().seoRobots)}">${extraSeoMetaTags(getSeoSettings())}
 <meta name="theme-color" content="#12b76a">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2312b76a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16'/%3E%3C/svg%3E">
 <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
@@ -486,7 +568,7 @@ app.get('/product/:id', (req, res) => {
 <meta name="twitter:description" content="${escapeHtml(desc)}">
 <meta name="twitter:image" content="${escapeHtml(imgUrl)}">
 <script type="application/ld+json">${jsonLd}</script>
-<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<link rel="preload" href="/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/css/site.css" rel="stylesheet">
 <script>try{var t=localStorage.getItem('lk-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>

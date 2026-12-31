@@ -153,6 +153,7 @@ async function enterPanel() {
     renderCustomers(),
     loadStats(),
     loadCustomizationToForm(),
+    loadSeoToForm(),
     loadStoreSettingsToForm(),
     loadAccountForm()
   ]);
@@ -199,7 +200,7 @@ function toggleTheme() {
 })();
 
 // ---------- ناوبری بین صفحات ----------
-const titles = { dashboard: 'داشبورد', productsPage: 'مدیریت محصولات', ordersPage: 'مدیریت سفارش‌ها', reviewsPage: 'مدیریت نظرات', customersPage: 'مشتریان', customizePage: 'ظاهر و متن سایت', settingsPage: 'تنظیمات فروشگاه' };
+const titles = { dashboard: 'داشبورد', productsPage: 'مدیریت محصولات', ordersPage: 'مدیریت سفارش‌ها', reviewsPage: 'مدیریت نظرات', customersPage: 'مشتریان', customizePage: 'ظاهر و متن سایت', seoPage: 'تنظیمات سئو', settingsPage: 'تنظیمات فروشگاه' };
 function goPage(id, btn) {
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
@@ -215,6 +216,7 @@ function goPage(id, btn) {
   if (id === 'reviewsPage') refreshReviews();
   if (id === 'customersPage') renderCustomers();
   if (id === 'customizePage') { loadCustomizationToForm(); updatePreview(); }
+  if (id === 'seoPage') { loadSeoToForm(); updateSeoPreview(); }
   if (id === 'settingsPage') { loadStoreSettingsToForm(); loadAccountForm(); }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -737,6 +739,69 @@ async function saveCustomization() {
     currentSettings = await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
     updatePreview();
     showToast('تغییرات ظاهری ذخیره و روی سایت اعمال شد');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+// ---------- تنظیمات سئو ----------
+function updateSeoPreview() {
+  const titleEl = document.getElementById('seo_title');
+  const descEl = document.getElementById('seo_description');
+  const urlEl = document.getElementById('seo_canonicalUrl');
+  if (!titleEl || !descEl || !urlEl) return;
+  const title = titleEl.value.trim() || 'لپ تاپ خانه | فروشگاه تخصصی لپ‌تاپ';
+  const desc = descEl.value.trim() || 'توضیحات متا برای نمایش در نتایج موتورهای جستجو.';
+  const rawUrl = urlEl.value.trim() || location.origin;
+  document.getElementById('seoPreviewTitle').innerText = title;
+  document.getElementById('seoPreviewDesc').innerText = desc;
+  document.getElementById('seoPreviewUrl').innerText = rawUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  const tc = document.getElementById('seoTitleCount');
+  const dc = document.getElementById('seoDescCount');
+  if (tc) {
+    const len = titleEl.value.trim().length;
+    tc.innerText = `${fa(len)} / ${fa(60)}`;
+    tc.classList.toggle('warn', len > 65);
+  }
+  if (dc) {
+    const len = descEl.value.trim().length;
+    dc.innerText = `${fa(len)} / ${fa(160)}`;
+    dc.classList.toggle('warn', len > 165);
+  }
+}
+document.getElementById('seoForm')?.addEventListener('input', updateSeoPreview);
+
+async function loadSeoToForm() {
+  if (!document.getElementById('seo_title')) return;
+  try {
+    const s = await api('/settings');
+    currentSettings = s;
+    document.getElementById('seo_title').value = s.seoTitle || '';
+    document.getElementById('seo_description').value = s.seoDescription || '';
+    document.getElementById('seo_keywords').value = s.seoKeywords || '';
+    document.getElementById('seo_canonicalUrl').value = s.seoCanonicalUrl || '';
+    document.getElementById('seo_ogImage').value = s.seoOgImage || '/images/day.webp';
+    document.getElementById('seo_robots').value = s.seoRobots || 'index, follow';
+    document.getElementById('seo_googleVerification').value = s.seoGoogleVerification || '';
+    updateSeoPreview();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+async function saveSeoSettings() {
+  const payload = {
+    seoTitle: document.getElementById('seo_title').value.trim(),
+    seoDescription: document.getElementById('seo_description').value.trim(),
+    seoKeywords: document.getElementById('seo_keywords').value.trim(),
+    seoCanonicalUrl: document.getElementById('seo_canonicalUrl').value.trim(),
+    seoOgImage: document.getElementById('seo_ogImage').value.trim(),
+    seoRobots: document.getElementById('seo_robots').value,
+    seoGoogleVerification: document.getElementById('seo_googleVerification').value.trim()
+  };
+  try {
+    currentSettings = await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
+    updateSeoPreview();
+    showToast('تنظیمات سئو ذخیره و روی سایت اعمال شد');
   } catch (err) {
     showToast(err.message, true);
   }
