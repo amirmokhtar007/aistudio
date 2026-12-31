@@ -210,6 +210,63 @@ function sortClauseForSeo(sort) {
   return 'ORDER BY (stock > 0) DESC, rate DESC';
 }
 
+function renderSsrFooter(siteName) {
+  const db = require('./db');
+  const row = db.prepare('SELECT phone, email, address FROM site_settings WHERE id = 1').get() || {};
+  const phone = String(row.phone || '').trim();
+  const email = String(row.email || '').trim();
+  const address = String(row.address || '').trim();
+  const contactRows = [
+    phone ? `<div class="footer-contact-row"><span class="lbl">تلفن پشتیبانی</span><span class="val ltr">${escapeHtml(phone)}</span></div>` : '',
+    email ? `<div class="footer-contact-row"><span class="lbl">ایمیل</span><span class="val ltr">${escapeHtml(email)}</span></div>` : '',
+    address ? `<div class="footer-contact-row"><span class="lbl">نشانی</span><span class="val">${escapeHtml(address)}</span></div>` : '',
+  ].filter(Boolean).join('');
+  return `<footer>
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-about">
+        <a href="/" class="footer-brand">
+          <span class="footer-brand-ic" aria-hidden="true"><svg class="ui-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/></svg></span>
+          <span>${escapeHtml(siteName)}</span>
+        </a>
+        <p class="footer-desc">مرجع تخصصی بررسی، مقایسه و خرید لپ‌تاپ در ایران با گارانتی معتبر و مشاوره خرید.</p>
+        <div class="footer-trust">
+          <span>ضمانت اصالت</span><span class="dot" aria-hidden="true"></span>
+          <span>ارسال سریع</span><span class="dot" aria-hidden="true"></span>
+          <span>مشاوره رایگان</span>
+        </div>
+      </div>
+      <div>
+        <b class="footer-col-title">دسته‌بندی‌ها</b>
+        <ul class="footer-links">
+          <li><a href="/category/gaming">گیمینگ</a></li>
+          <li><a href="/category/student">دانشجویی</a></li>
+          <li><a href="/category/work">اداری</a></li>
+          <li><a href="/category/engineering">مهندسی</a></li>
+        </ul>
+      </div>
+      <div>
+        <b class="footer-col-title">دسترسی سریع</b>
+        <ul class="footer-links">
+          <li><a href="/">صفحه اصلی</a></li>
+          <li><a href="/#products">محصولات</a></li>
+          <li><a href="/advice">مشاوره تخصصی</a></li>
+          <li><a href="/track">پیگیری سفارش</a></li>
+        </ul>
+      </div>
+      <div>
+        <b class="footer-col-title">تماس با ما</b>
+        <div class="footer-contact">${contactRows}</div>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p class="copy">© ۱۴۰۵ ${escapeHtml(siteName)} — تمامی حقوق محفوظ است.</p>
+      <a href="#top" class="footer-top-link">بازگشت به بالا<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></a>
+    </div>
+  </div>
+</footer>`;
+}
+
 function renderCollectionPage(req, res, { mode, slug, h1, title, desc, items, currentCat, currentBrand, siteName, allBrands, roomKey }) {
   const baseUrl = getBaseUrl(req);
   const pathPrefix = mode === 'category' ? `/category/${encodeURIComponent(slug)}` : `/brand/${encodeURIComponent(slug)}`;
@@ -363,19 +420,28 @@ function renderCollectionPage(req, res, { mode, slug, h1, title, desc, items, cu
 
   <section class="col-grid" aria-label="لیست محصولات">${cardsHtml}</section>
 
-  <section class="cta col-cta">
-    <div><h2>مطمئن نیستید کدام مدل برای شما بهتر است؟</h2><p>در صفحه مشاوره تخصصی، با پاسخ به ۵ سوال کوتاه بهترین گزینه متناسب با بودجه و کاربری‌تان را پیدا کنید.</p></div>
-    <a href="/advice" class="btn">شروع مشاوره تخصصی</a>
+  <section class="cta cta-advice col-cta">
+    <div class="cta-body">
+      <div class="cta-eyebrow">مشاوره خرید هوشمند</div>
+      <h2>مطمئن نیستید کدام مدل برای شما بهتر است؟</h2>
+      <p>در صفحه مشاوره تخصصی، با پاسخ به ۵ سوال کوتاه بهترین گزینه متناسب با بودجه و کاربری‌تان را پیدا کنید.</p>
+      <div class="cta-steps" aria-label="مراحل مشاوره">
+        <span class="cta-step"><b>۰۱</b> انتخاب کاربری</span>
+        <span class="cta-sep" aria-hidden="true"></span>
+        <span class="cta-step"><b>۰۲</b> تعیین بودجه</span>
+        <span class="cta-sep" aria-hidden="true"></span>
+        <span class="cta-step"><b>۰۳</b> پیشنهاد دقیق</span>
+      </div>
+      <div class="cta-actions">
+        <a href="/advice" class="btn cta-primary">شروع مشاوره تخصصی</a>
+      </div>
+    </div>
+    <div class="cta-media" aria-hidden="true">
+      <img src="/images/advice-banner.webp" alt="" width="960" height="717" loading="lazy" decoding="async">
+    </div>
   </section>
 </main>
-<footer>
-  <div class="container footer-grid">
-    <div><b class="footer-brand">${escapeHtml(siteName)}</b><p>مرجع تخصصی خرید لپ‌تاپ در ایران</p></div>
-    <div><b>دسته‌بندی‌ها</b><p>${Object.entries(SEO_CAT_LABEL).map(([k, lbl]) => `<a href="/category/${k}">${escapeHtml(lbl)}</a>`).join('<br>')}</p></div>
-    <div><b>دسترسی سریع</b><p><a href="/">صفحه اصلی</a><br><a href="/advice">مشاوره تخصصی</a></p></div>
-  </div>
-  <p class="copy">© ۱۴۰۵ ${escapeHtml(siteName)} — تمامی حقوق محفوظ است.</p>
-</footer>
+${renderSsrFooter(siteName)}
 </body>
 </html>`;
   res.type('html').send(html);
@@ -651,14 +717,7 @@ app.get('/product/:id', (req, res) => {
     </div>
   </section>` : ''}
 </main>
-<footer>
-  <div class="container footer-grid">
-    <div><b class="footer-brand">${escapeHtml(siteName)}</b><p>مرجع تخصصی خرید لپ‌تاپ در ایران</p></div>
-    <div><b>دسته‌بندی‌ها</b><p>${Object.entries(SEO_CAT_LABEL).map(([k, lbl]) => `<a href="/category/${k}">${escapeHtml(lbl)}</a>`).join('<br>')}</p></div>
-    <div><b>دسترسی سریع</b><p><a href="/">صفحه اصلی</a><br><a href="/advice">مشاوره تخصصی</a><br><a href="/track">پیگیری سفارش</a></p></div>
-  </div>
-  <p class="copy">© ۱۴۰۵ ${escapeHtml(siteName)} — تمامی حقوق محفوظ است.</p>
-</footer>
+${renderSsrFooter(siteName)}
 </body>
 </html>`;
   res.type('html').send(html);

@@ -275,12 +275,10 @@ function addButtonHtml(p) {
 const roomOf = (cat) => ({ gaming: 'gaming', student: 'student', engineering: 'eng' }[cat] || 'office');
 
 function productCard(p, i) {
-  const specSummary = cardSpecLine(p);
   return `<article class="card flip-card" data-id="${p.id}" data-room="${roomOf(p.category)}" style="animation-delay:${i * 0.07}s"><div class="flip">
     <div class="face front">${pictureHtml(p)}
       <div class="card-body">
         <h3><a href="/product/${p.id}">${esc(p.name)}</a></h3>
-        ${specSummary ? `<p class="card-spec-line">${esc(specSummary)}</p>` : ''}
         ${priceHtml(p)}
         <div class="card-actions">${addButtonHtml(p)}<button type="button" class="detail-btn" onclick="flipCard(this)">${svgIcon('sliders', 'ui-ic ui-ic-sm')}<span>مشخصات</span></button></div>
       </div>
@@ -848,7 +846,6 @@ function cardBack(p, addButton) {
   return `<div class="face back" inert>
     <h3>${esc(p.name)}</h3>
     <ul>${rows.map((r) => `<li><strong>${esc(r.label)}:</strong> ${esc(r.value)}</li>`).join('')}<li><strong>برند:</strong> ${esc(p.brand)}</li></ul>
-    <p>${esc(p.description)}</p>
     <div class="back-actions">${addButton}<button type="button" class="flip-back" onclick="flipCard(this)">${svgIcon('rotate', 'ui-ic ui-ic-sm')}<span>برگشت</span></button></div>
   </div>`;
 }
