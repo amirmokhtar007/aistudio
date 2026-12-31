@@ -6,14 +6,33 @@ const requireAuth = require('../middleware/auth');
 const router = express.Router();
 
 // ستون‌های قابل نمایش در مسیرهای عمومی (بدون افشای ستون‌های داخلی احتمالی آینده)
-const PUBLIC_COLUMNS = 'id, name, brand, category, price, old_price, stock, status, emoji, specs, description, rate, image, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, rate, image, created_at, updated_at';
 
 const CATEGORIES = ['gaming', 'work', 'ultrabook', 'student', 'engineering'];
 const STATUSES = ['on', 'off'];
 const MAX_PRICE = 1e12;
+const DEDICATED_GPU_RE = /\b(rtx|gtx|radeon\s*rx|rx\s*\d{3,4}|arc\s*a\d+|quadro|rtx\s*a\d+)\b/i;
 
 function rowToProduct(row) {
-  return { ...row, status: row.status, inStock: row.stock > 0 };
+  return { ...row, status: row.status, inStock: row.stock > 0, dedicated_gpu: Number(row.dedicated_gpu) ? 1 : 0 };
+}
+
+function formatStorageLabel(gb) {
+  const n = Number(gb || 0);
+  if (!n) return '';
+  if (n >= 1024 && n % 1024 === 0) return `${(n / 1024).toLocaleString('fa-IR')} ترابایت SSD`;
+  return `${n.toLocaleString('fa-IR')} گیگ SSD`;
+}
+
+function buildSpecsSummary({ cpu, gpu, ram_gb, storage_gb, display, weight_kg }) {
+  const parts = [];
+  if (cpu) parts.push(cpu);
+  if (gpu) parts.push(gpu);
+  if (ram_gb > 0) parts.push(`رم ${Number(ram_gb).toLocaleString('fa-IR')} گیگ`);
+  if (storage_gb > 0) parts.push(formatStorageLabel(storage_gb));
+  if (display) parts.push(`نمایشگر ${display}`);
+  if (weight_kg > 0) parts.push(`وزن ${Number(weight_kg).toLocaleString('fa-IR')} کیلوگرم`);
+  return parts.join(' | ').slice(0, 1000);
 }
 
 // عکس فقط به‌صورت data URL از نوع JPEG/PNG/WebP پذیرفته می‌شود
@@ -30,6 +49,15 @@ function intField(raw, { min, max, fallback }) {
   const n = Number(raw);
   if (!Number.isFinite(n) || !Number.isInteger(n) || n < min || n > max) return null;
   return n;
+}
+
+// عدد اعشاری در بازه‌ی مجاز
+function floatField(raw, { min, max, fallback, decimals = 2 }) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  const factor = Math.pow(10, decimals);
+  return Math.round(n * factor) / factor;
 }
 
 // ورودی محصول را اعتبارسنجی و پاک‌سازی می‌کند؛ خروجی یا { value } است یا { error }
@@ -75,23 +103,70 @@ function parseProductInput(input, existing) {
   const emoji = String(pick('emoji') ?? '').trim() || (existing ? existing.emoji : '💻') || '💻';
   if (Array.from(emoji).length > 4) return { error: 'ایموجی نباید بیشتر از ۴ کاراکتر باشد.' };
 
-  const specs = String(pick('specs') ?? '').trim();
+  const cpu = String(pick('cpu') ?? '').trim();
+  if (cpu.length > 120) return { error: 'مشخصات پردازنده نباید بیشتر از ۱۲۰ کاراکتر باشد.' };
+
+  const gpu = String(pick('gpu') ?? '').trim();
+  if (gpu.length > 120) return { error: 'مشخصات کارت گرافیک نباید بیشتر از ۱۲۰ کاراکتر باشد.' };
+
+  const ram_gb = intField(pick('ram_gb'), { min: 0, max: 512, fallback: 0 });
+  if (ram_gb === null) return { error: 'حافظه رم باید عدد صحیح بین ۰ تا ۵۱۲ گیگابایت باشد.' };
+
+  const storage_gb = intField(pick('storage_gb'), { min: 0, max: 16384, fallback: 0 });
+  if (storage_gb === null) return { error: 'حافظه ذخیره‌سازی باید عدد صحیح بین ۰ تا ۱۶۳۸۴ گیگابایت باشد.' };
+
+  const display = String(pick('display') ?? '').trim();
+  if (display.length > 120) return { error: 'مشخصات نمایشگر نباید بیشتر از ۱۲۰ کاراکتر باشد.' };
+
+  const weight_kg = floatField(pick('weight_kg'), { min: 0, max: 15, fallback: 0, decimals: 2 });
+  if (weight_kg === null) return { error: 'وزن دستگاه باید عددی بین ۰ تا ۱۵ کیلوگرم باشد.' };
+
+  const rawDedicated = b.dedicated_gpu;
+  let dedicated_gpu;
+  if (rawDedicated === true || rawDedicated === 1 || rawDedicated === '1' || rawDedicated === 'true') {
+    dedicated_gpu = 1;
+  } else if (rawDedicated === false || rawDedicated === 0 || rawDedicated === '0' || rawDedicated === 'false') {
+    dedicated_gpu = 0;
+  } else if (b.gpu !== undefined) {
+    dedicated_gpu = DEDICATED_GPU_RE.test(gpu) ? 1 : 0;
+  } else if (existing) {
+    dedicated_gpu = Number(existing.dedicated_gpu) ? 1 : (DEDICATED_GPU_RE.test(gpu) ? 1 : 0);
+  } else {
+    dedicated_gpu = DEDICATED_GPU_RE.test(gpu) ? 1 : 0;
+  }
+
+  let specs = String(pick('specs') ?? '').trim();
   if (specs.length > 1000) return { error: 'مشخصات فنی نباید بیشتر از ۱۰۰۰ کاراکتر باشد.' };
+  if (!specs) {
+    specs = buildSpecsSummary({ cpu, gpu, ram_gb, storage_gb, display, weight_kg });
+  }
 
   const description = String(pick('description') ?? '').trim();
   if (description.length > 3000) return { error: 'توضیحات نباید بیشتر از ۳۰۰۰ کاراکتر باشد.' };
 
   const image = pick('image') || '';
 
-  return { value: { name, brand, category, status, price, old_price: oldPrice, stock, rate, emoji, specs, description, image } };
+  return {
+    value: {
+      name, brand, category, status, price, old_price: oldPrice, stock, rate, emoji,
+      specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu,
+      description, image
+    }
+  };
 }
 
 // GET /api/products  (عمومی — برای سایت اصلی)
-// کوئری‌های اختیاری: category, search, sort=cheap|expensive|popular, onlyActive=1
+// کوئری‌های اختیاری: category, brand, search, ramMin, storageMin, gpu=dedicated|integrated, maxWeight, maxPrice, inStock=1, sort=cheap|expensive|popular, onlyActive=1
 router.get('/', (req, res) => {
-  const { sort, onlyActive } = req.query;
+  const { sort, onlyActive, inStock } = req.query;
   const category = typeof req.query.category === 'string' ? req.query.category.slice(0, 40) : '';
-  const search = typeof req.query.search === 'string' ? req.query.search.slice(0, 100) : '';
+  const brand = typeof req.query.brand === 'string' ? req.query.brand.trim().slice(0, 80) : '';
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+  const gpu = typeof req.query.gpu === 'string' ? req.query.gpu.trim().slice(0, 20) : '';
+  const ramMin = Number(req.query.ramMin);
+  const storageMin = Number(req.query.storageMin);
+  const maxWeight = Number(req.query.maxWeight);
+  const maxPrice = Number(req.query.maxPrice);
 
   let sql = `SELECT ${PUBLIC_COLUMNS} FROM products WHERE 1=1`;
   const params = [];
@@ -100,14 +175,42 @@ router.get('/', (req, res) => {
     sql += ' AND status = ?';
     params.push('on');
   }
+  if (inStock === '1') {
+    sql += ' AND stock > 0';
+  }
   if (category && category !== 'all') {
     sql += ' AND category = ?';
     params.push(category);
   }
+  if (brand && brand !== 'all') {
+    sql += ' AND LOWER(brand) = LOWER(?)';
+    params.push(brand);
+  }
+  if (Number.isFinite(ramMin) && ramMin > 0 && ramMin <= 512) {
+    sql += ' AND ram_gb >= ?';
+    params.push(Math.floor(ramMin));
+  }
+  if (Number.isFinite(storageMin) && storageMin > 0 && storageMin <= 16384) {
+    sql += ' AND storage_gb >= ?';
+    params.push(Math.floor(storageMin));
+  }
+  if (gpu === 'dedicated') {
+    sql += ' AND dedicated_gpu = 1';
+  } else if (gpu === 'integrated') {
+    sql += ' AND dedicated_gpu = 0';
+  }
+  if (Number.isFinite(maxWeight) && maxWeight > 0 && maxWeight <= 15) {
+    sql += ' AND weight_kg > 0 AND weight_kg <= ?';
+    params.push(maxWeight);
+  }
+  if (Number.isFinite(maxPrice) && maxPrice > 0 && maxPrice <= MAX_PRICE) {
+    sql += ' AND price <= ?';
+    params.push(Math.floor(maxPrice));
+  }
   if (search) {
-    sql += ' AND (name LIKE ? OR brand LIKE ? OR specs LIKE ?)';
+    sql += ' AND (name LIKE ? OR brand LIKE ? OR specs LIKE ? OR cpu LIKE ? OR gpu LIKE ? OR display LIKE ?)';
     const q = `%${search}%`;
-    params.push(q, q, q);
+    params.push(q, q, q, q, q, q);
   }
 
   if (sort === 'cheap') sql += ' ORDER BY price ASC';
@@ -133,10 +236,10 @@ router.post('/', requireAuth, (req, res) => {
   const v = parsed.value;
 
   const info = db.prepare(`
-    INSERT INTO products (name, brand, category, price, old_price, stock, status, emoji, specs, description, rate, image)
-    VALUES (@name, @brand, @category, @price, @old_price, @stock, @status, @emoji, @specs, @description, @rate, @image)
+    INSERT INTO products (name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, rate, image)
+    VALUES (@name, @brand, @category, @price, @old_price, @stock, @status, @emoji, @specs, @cpu, @gpu, @ram_gb, @storage_gb, @display, @weight_kg, @dedicated_gpu, @description, @rate, @image)
   `).run(v);
-  const row = db.prepare('SELECT * FROM products WHERE id = ?').get(info.lastInsertRowid);
+  const row = db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM products WHERE id = ?`).get(info.lastInsertRowid);
   res.status(201).json(rowToProduct(row));
 });
 
@@ -153,12 +256,14 @@ router.put('/:id', requireAuth, (req, res) => {
     UPDATE products SET
       name = @name, brand = @brand, category = @category, price = @price,
       old_price = @old_price, stock = @stock, status = @status, emoji = @emoji,
-      specs = @specs, description = @description, rate = @rate, image = @image,
+      specs = @specs, cpu = @cpu, gpu = @gpu, ram_gb = @ram_gb, storage_gb = @storage_gb,
+      display = @display, weight_kg = @weight_kg, dedicated_gpu = @dedicated_gpu,
+      description = @description, rate = @rate, image = @image,
       updated_at = datetime('now')
     WHERE id = @id
   `).run({ ...v, id: existing.id });
 
-  const row = db.prepare('SELECT * FROM products WHERE id = ?').get(existing.id);
+  const row = db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM products WHERE id = ?`).get(existing.id);
   res.json(rowToProduct(row));
 });
 

@@ -151,21 +151,29 @@ async function submitOrder() {
   if (!ids.length) return;
   const name = document.getElementById('checkoutName').value.trim();
   const phone = document.getElementById('checkoutPhone').value.trim();
-  if (!name || !phone) {
-    showToast('نام و شماره تماس را وارد کنید');
+  const address = (document.getElementById('checkoutAddress')?.value || '').trim();
+  const postalCode = (document.getElementById('checkoutPostal')?.value || '').trim();
+  const note = (document.getElementById('checkoutNote')?.value || '').trim();
+  if (!name || !phone || !address || !postalCode) {
+    showToast('نام، شماره تماس، آدرس و کد پستی ۱۰ رقمی را وارد کنید');
     return;
   }
   try {
     const items = ids.map((id) => ({ productId: Number(id), quantity: cart[id] }));
-    const order = await api('/orders', { method: 'POST', body: JSON.stringify({ customer: { name, phone }, items }) });
+    const order = await api('/orders', {
+      method: 'POST',
+      body: JSON.stringify({ customer: { name, phone, address, postalCode, note }, items })
+    });
     cart = {};
     updateCart();
-    document.getElementById('checkoutName').value = '';
-    document.getElementById('checkoutPhone').value = '';
+    ['checkoutName', 'checkoutPhone', 'checkoutAddress', 'checkoutPostal', 'checkoutNote'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
     toggleCart(false);
     products = await api('/products?onlyActive=1').catch(() => products);
     window.advisorRefresh?.();
-    showToast(`سفارش ${order.order_number} ثبت شد — به‌زودی با شما تماس می‌گیریم`);
+    showToast(`سفارش ${order.order_number} ثبت شد — از صفحه پیگیری قابل مشاهده است`);
   } catch (err) {
     showToast(err.message || 'ثبت سفارش ناموفق بود');
   }

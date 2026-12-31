@@ -82,17 +82,63 @@
   }
 
   function hasGpu(p) {
-    return /rtx|gtx|radeon/i.test(String(p.specs || ''));
+    if (p.dedicated_gpu !== undefined && p.dedicated_gpu !== null) {
+      return Number(p.dedicated_gpu) === 1;
+    }
+    return /rtx|gtx|radeon\s*rx|quadro/i.test(`${p.gpu || ''} ${p.specs || ''}`);
+  }
+
+  function getRamGb(p) {
+    const n = Number(p.ram_gb || 0);
+    if (n > 0) return n;
+    const m = String(p.specs || '').match(/(?:رم|ram)\s*(\d+|[۰-۹]+)/i);
+    if (!m) return 0;
+    return Number(m[1].replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))) || 0;
+  }
+
+  function getStorageGb(p) {
+    return Number(p.storage_gb || 0);
+  }
+
+  function getWeightKg(p) {
+    const n = Number(p.weight_kg || 0);
+    return n > 0 ? n : 0;
+  }
+
+  function formatStorageLabel(gb) {
+    const n = Number(gb || 0);
+    if (!n) return '';
+    return n >= 1024 && n % 1024 === 0 ? `${fa(n / 1024)} ترابایت SSD` : `${fa(n)} گیگ SSD`;
   }
 
   function isHighPower(p) {
-    const txt = `${p.name || ''} ${p.specs || ''}`;
-    return /i9|ryzen 9|m3 pro|m3 max|rtx 4070|rtx 4060|رم ۳۲|32|ultra 7|ryzen 7/i.test(txt);
+    const ram = getRamGb(p);
+    const cpuTxt = `${p.cpu || ''} ${p.name || ''} ${p.specs || ''}`;
+    return hasGpu(p) || ram >= 18 || /i9|i7|ryzen\s*[79]|m3\s*pro|m3\s*max|ultra\s*7/i.test(cpuTxt);
   }
 
   function isPortable(p) {
-    const txt = `${p.name || ''} ${p.specs || ''}`;
-    return /air|swift|carbon|۱\.۱|1\.1|سبک|بی‌صدا|۱۴|14/i.test(txt);
+    const w = getWeightKg(p);
+    if (w > 0) return w <= 1.5;
+    const txt = `${p.name || ''} ${p.display || ''} ${p.specs || ''}`;
+    return /air|swift|carbon|سبک|بی‌صدا|13\.6|14/i.test(txt);
+  }
+
+  function isLargeDisplay(p) {
+    const txt = `${p.display || ''} ${p.name || ''} ${p.specs || ''}`;
+    return /15\.6|16|۱۶|۱۵|17/i.test(txt);
+  }
+
+  function buildStructuredSpecLine(p) {
+    const parts = [];
+    if (p.cpu) parts.push(p.cpu);
+    if (p.gpu) parts.push(p.gpu);
+    if (getRamGb(p) > 0) parts.push(`رم ${fa(getRamGb(p))} گیگ`);
+    if (getStorageGb(p) > 0) parts.push(formatStorageLabel(getStorageGb(p)));
+    if (p.display) parts.push(`نمایشگر ${p.display}`);
+    if (getWeightKg(p) > 0) parts.push(`وزن ${fa(getWeightKg(p))} کیلوگرم`);
+    if (parts.length) return parts;
+    return String(p.specs || '').split('|').map((x) => x.trim()).filter(Boolean);
   }
 
   function budgetFit(price, budgetKey) {
@@ -201,34 +247,55 @@
         }
       }
 
+      const ram = getRamGb(p);
+      const storage = getStorageGb(p);
+      const weight = getWeightKg(p);
+      const gpuDedicated = hasGpu(p);
+
       if (answers.power === 'heavy') {
-        if (hasGpu(p) || isHighPower(p)) {
-          score += 24;
-          reasons.push(hasGpu(p) ? 'مجهز به کارت گرافیک مجزا و سخت‌افزار قدرتمند' : 'پردازنده و حافظه پرقدرت برای کارهای سنگین');
+        if (gpuDedicated) {
+          score += 28;
+          reasons.push(`مجهز به کارت گرافیک مجزای ${p.gpu || 'قدرتمند'} برای رندر و بازی`);
+        } else if (isHighPower(p)) {
+          score += 18;
+          reasons.push(`پردازنده قدرتمند ${p.cpu || ''} مناسب پردازش‌های سنگین`.trim());
         } else {
-          score -= 8;
+          score -= 10;
         }
-      } else if (answers.power === 'mid') {
-        if (/۱۶|16|۱۸|18|۳۲|32/.test(String(p.specs || ''))) {
+        if (ram >= 32) {
           score += 14;
-          reasons.push('حافظه رم مناسب برای اجرای روان چند برنامه هم‌زمان');
+          reasons.push(`رم ${fa(ram)} گیگابایتی ایده‌آل برای پروژه‌های سنگین`);
+        } else if (ram >= 16) {
+          score += 6;
         }
+        if (storage >= 1024) score += 6;
+      } else if (answers.power === 'mid') {
+        if (ram >= 16) {
+          score += 16;
+          reasons.push(`حافظه رم ${fa(ram)} گیگ مناسب برای اجرای روان چند برنامه هم‌زمان`);
+        }
+        if (storage >= 512) score += 6;
       } else if (answers.power === 'light') {
-        if (!hasGpu(p)) score += 12;
-        if (isPortable(p)) reasons.push('سریع، کم‌مصرف و ایده‌آل برای کارهای روزمره');
+        if (!gpuDedicated) score += 12;
+        if (isPortable(p)) reasons.push('کم‌مصرف، سریع و ایده‌آل برای کارهای روزمره');
       }
 
       if (answers.portability === 'high') {
-        if (isPortable(p)) {
-          score += 20;
-          reasons.push('طراحی سبک و خوش‌دست برای جابه‌جایی روزانه');
-        } else if (hasGpu(p)) {
-          score -= 6;
+        if (weight > 0 && weight <= 1.35) {
+          score += 26;
+          reasons.push(`بسیار سبک با وزن تنها ${fa(weight)} کیلوگرم برای حمل روزانه`);
+        } else if (isPortable(p)) {
+          score += 18;
+          reasons.push(weight > 0 ? `طراحی سبک (${fa(weight)} کیلوگرم) و خوش‌دست` : 'طراحی سبک و خوش‌دست برای جابه‌جایی روزانه');
+        } else if (weight >= 2.1 || gpuDedicated) {
+          score -= 10;
         }
+      } else if (answers.portability === 'medium') {
+        if (weight > 0 && weight <= 1.8) score += 10;
       } else if (answers.portability === 'low') {
-        if (hasGpu(p) || /۱۶|16|15/.test(`${p.name} ${p.specs}`)) {
-          score += 12;
-          reasons.push('نمایشگر و توان سخت‌افزاری عالی برای استفاده ثابت روی میز');
+        if (gpuDedicated || isLargeDisplay(p)) {
+          score += 14;
+          reasons.push(p.display ? `نمایشگر ${p.display} و توان سخت‌افزاری عالی برای استفاده روی میز` : 'نمایشگر و توان سخت‌افزاری عالی برای استفاده ثابت روی میز');
         }
       }
 
@@ -373,10 +440,7 @@
     const room = roomOf(p.category);
     const off = p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
     const savings = p.old_price > p.price ? p.old_price - p.price : 0;
-    const specs = String(p.specs || '')
-      .split('|')
-      .map((x) => x.trim())
-      .filter(Boolean);
+    const specs = buildStructuredSpecLine(p);
     const summaryParts = [
       optionLabel('usage', answers.usage),
       BUDGET_RANGES[answers.budget]?.label,

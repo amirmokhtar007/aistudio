@@ -20,6 +20,8 @@ const PHONE_LIKE = /^[\d\u06F0-\u06F9\u0660-\u0669+\-\s()]+$/;
 // سقف طول ورودی‌های مشتری و سقف تعداد هر قلم کالا
 const MAX_NAME = 80;
 const MAX_EMAIL = 120;
+const MAX_ADDRESS = 400;
+const MAX_NOTE = 300;
 const MAX_QTY_PER_ITEM = 20;
 
 // محدودیت نرخ ثبت سفارش: ۱۰ سفارش در ۱۰ دقیقه برای هر IP.
@@ -29,6 +31,18 @@ const orderLimiter = createRateLimiter({
   max: 10,
   message: 'تعداد ثبت سفارش زیاد بود؛ چند دقیقه دیگر دوباره تلاش کنید.'
 });
+
+const trackLimiter = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 25,
+  message: 'تعداد تلاش‌های پیگیری زیاد بود؛ چند دقیقه دیگر دوباره تلاش کنید.'
+});
+
+function normalizeDigits(v) {
+  return String(v || '')
+    .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+}
 
 // فقط ایمیل خالی یا با قالب ساده‌ی معتبر پذیرفته می‌شود
 const validEmail = (v) =>
@@ -53,17 +67,29 @@ function takeStock(productId, quantity) {
 }
 
 // POST /api/orders  (عمومی — ثبت سفارش از سبد خرید سایت)
-// بدنه: { customer: { name, phone, email? }, items: [{ productId, quantity }] }
+// بدنه: { customer: { name, phone, email?, address, postalCode, note? }, items: [{ productId, quantity }] }
 router.post('/', orderLimiter, (req, res) => {
   const { customer, items } = req.body || {};
   const name = String(customer?.name ?? '').trim();
   const email = String(customer?.email ?? '').trim();
   const phone = normalizePhone(customer?.phone);
+  const address = String(customer?.address ?? '').trim();
+  const postalCode = normalizeDigits(customer?.postalCode).replace(/\D/g, '');
+  const note = String(customer?.note ?? '').trim();
   if (!name || name.length > MAX_NAME || phone.length < 8 || phone.length > 15) {
     return res.status(400).json({ error: 'نام و شماره تماس معتبر الزامی است.' });
   }
   if (!validEmail(email)) {
     return res.status(400).json({ error: 'ایمیل وارد شده معتبر نیست.' });
+  }
+  if (address.length < 8 || address.length > MAX_ADDRESS) {
+    return res.status(400).json({ error: 'آدرس کامل (حداقل ۸ کاراکتر) را وارد کنید.' });
+  }
+  if (!/^\d{10}$/.test(postalCode)) {
+    return res.status(400).json({ error: 'کد پستی باید دقیقاً ۱۰ رقم باشد.' });
+  }
+  if (note.length > MAX_NOTE) {
+    return res.status(400).json({ error: 'یادداشت سفارش نباید بیشتر از ۳۰۰ کاراکتر باشد.' });
   }
   if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
     return res.status(400).json({ error: 'سبد خرید خالی یا نامعتبر است.' });
@@ -99,8 +125,8 @@ router.post('/', orderLimiter, (req, res) => {
     }
 
     const orderId = db.prepare(
-      'INSERT INTO orders (order_number, customer_id, customer_name, total_amount, status, stock_deducted) VALUES (?, ?, ?, ?, ?, 1)'
-    ).run(nextOrderNumber(), customerId, name, total, STATUSES[0]).lastInsertRowid;
+      'INSERT INTO orders (order_number, customer_id, customer_name, total_amount, status, stock_deducted, address, postal_code, note) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)'
+    ).run(nextOrderNumber(), customerId, name, total, STATUSES[0], address, postalCode, note).lastInsertRowid;
 
     const insertItem = db.prepare('INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES (?, ?, ?, ?)');
     for (const it of resolved) insertItem.run(orderId, it.id, it.quantity, it.price);
@@ -119,11 +145,50 @@ router.post('/', orderLimiter, (req, res) => {
   }
 });
 
+// POST /api/orders/track  (عمومی — نیازمند تطابق کد رهگیری و شماره تماس ثبت‌شده)
+router.post('/track', trackLimiter, (req, res) => {
+  const orderNumber = normalizeDigits(req.body?.orderNumber).trim().toUpperCase();
+  const phone = normalizePhone(req.body?.phone);
+  if (!orderNumber || !/^LK-\d{3,10}$/.test(orderNumber) || phone.length < 8) {
+    return res.status(400).json({ error: 'کد رهگیری (مثلاً LK-1001) و شماره تماس ثبت‌شده را صحیح وارد کنید.' });
+  }
+
+  const order = db.prepare(`
+    SELECT o.id, o.order_number, o.total_amount, o.status, o.address, o.postal_code, o.note, o.created_at,
+           COALESCE(o.customer_name, c.name) AS customer_name, c.phone AS customer_phone
+    FROM orders o
+    JOIN customers c ON c.id = o.customer_id
+    WHERE UPPER(o.order_number) = ?
+  `).get(orderNumber);
+
+  if (!order || normalizePhone(order.customer_phone) !== phone) {
+    return res.status(404).json({ error: 'سفارشی با این کد رهگیری و شماره تماس پیدا نشد.' });
+  }
+
+  const items = db.prepare(`
+    SELECT oi.quantity, oi.unit_price, p.name AS product_name, p.id AS product_id
+    FROM order_items oi JOIN products p ON p.id = oi.product_id
+    WHERE oi.order_id = ?
+  `).all(order.id);
+
+  res.json({
+    order_number: order.order_number,
+    customer_name: order.customer_name,
+    status: order.status,
+    total_amount: order.total_amount,
+    address: order.address || '',
+    postal_code: order.postal_code || '',
+    note: order.note || '',
+    created_at: order.created_at,
+    items
+  });
+});
+
 // GET /api/orders  (نیاز به ورود ادمین)
 router.get('/', requireAuth, (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search.slice(0, 100) : '';
   let sql = `
-    SELECT o.id, o.order_number, o.total_amount, o.status, o.created_at,
+    SELECT o.id, o.order_number, o.total_amount, o.status, o.address, o.postal_code, o.note, o.created_at,
            COALESCE(o.customer_name, c.name) AS customer_name, c.phone AS customer_phone
     FROM orders o
     JOIN customers c ON c.id = o.customer_id

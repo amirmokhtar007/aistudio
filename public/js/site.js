@@ -12,6 +12,10 @@ let currentFilter = 'all';
 let toastTimer;
 let ppProductId = null;
 let ppQty = 1;
+const COMPARE_KEY = 'lk-compare';
+const MAX_COMPARE = 3;
+let compareIds = [];
+let compareOnlyDiff = false;
 
 const fa = (n) => Number(n || 0).toLocaleString('fa-IR');
 
@@ -90,17 +94,105 @@ function setCat(c) {
 
 const brands = ['Apple', 'ASUS', 'Lenovo', 'HP', 'Dell', 'MSI', 'Acer', 'Microsoft', 'Gigabyte', 'Razer'];
 
+function formatStorageFa(gb) {
+  const n = Number(gb || 0);
+  if (!n) return '';
+  if (n >= 1024 && n % 1024 === 0) return `${fa(n / 1024)} ترابایت SSD`;
+  return `${fa(n)} گیگ SSD`;
+}
+
+function getStructuredSpecRows(p) {
+  const rows = [];
+  if (p.cpu) rows.push({ label: 'پردازنده', value: p.cpu });
+  if (p.gpu) rows.push({ label: 'کارت گرافیک', value: p.gpu });
+  if (Number(p.ram_gb) > 0) rows.push({ label: 'حافظه رم', value: `${fa(p.ram_gb)} گیگابایت` });
+  if (Number(p.storage_gb) > 0) rows.push({ label: 'حافظه ذخیره‌سازی', value: formatStorageFa(p.storage_gb) });
+  if (p.display) rows.push({ label: 'صفحه‌نمایش', value: p.display });
+  if (Number(p.weight_kg) > 0) rows.push({ label: 'وزن دستگاه', value: `${fa(p.weight_kg)} کیلوگرم` });
+  return rows;
+}
+
+function cardSpecLine(p) {
+  const parts = [];
+  if (p.cpu) parts.push(p.cpu.replace(/^Intel\s+/i, '').replace(/^AMD\s+/i, ''));
+  if (Number(p.ram_gb) > 0) parts.push(`${fa(p.ram_gb)}GB`);
+  if (Number(p.storage_gb) > 0) parts.push(Number(p.storage_gb) >= 1024 && Number(p.storage_gb) % 1024 === 0 ? `${fa(Number(p.storage_gb) / 1024)}TB` : `${fa(p.storage_gb)}GB`);
+  if (p.dedicated_gpu && p.gpu) parts.push(p.gpu.replace(/^NVIDIA\s+/i, ''));
+  else if (Number(p.weight_kg) > 0) parts.push(`${fa(p.weight_kg)} کیلو`);
+  if (parts.length) return parts.join(' · ');
+  return String(p.specs || '').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 3).join(' · ');
+}
+
+function populateBrandFilter() {
+  const sel = document.getElementById('filterBrand');
+  if (!sel) return;
+  const prev = sel.value || 'all';
+  const list = [...new Set(products.map((p) => String(p.brand || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  sel.innerHTML = `<option value="all">همه برندها</option>` + list.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+  if (list.includes(prev)) sel.value = prev;
+}
+
+function getAdvancedFilterState() {
+  const val = (id) => document.getElementById(id)?.value || '';
+  const stockBtn = document.getElementById('filterInStock');
+  return {
+    brand: val('filterBrand') || 'all',
+    ramMin: Number(val('filterRam')) || 0,
+    gpu: val('filterGpu') || 'all',
+    storageMin: Number(val('filterStorage')) || 0,
+    maxWeight: Number(val('filterWeight')) || 0,
+    maxPrice: Number(val('filterPrice')) || 0,
+    inStock: stockBtn ? stockBtn.getAttribute('aria-pressed') === 'true' : false
+  };
+}
+
+function clearAllFilters() {
+  const reset = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  reset('searchInput', '');
+  reset('filterBrand', 'all');
+  reset('filterRam', '0');
+  reset('filterGpu', 'all');
+  reset('filterStorage', '0');
+  reset('filterWeight', '0');
+  reset('filterPrice', '0');
+  const stockBtn = document.getElementById('filterInStock');
+  if (stockBtn) stockBtn.setAttribute('aria-pressed', 'false');
+  currentFilter = 'all';
+  document.querySelectorAll('#filters button').forEach((b) => b.classList.toggle('active', b.dataset.filter === 'all'));
+  render();
+}
+
 function render() {
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
   const sort = document.getElementById('sortSelect').value;
-  let list = products.filter(
-    (p) =>
-      (currentFilter === 'all' || p.category === currentFilter) &&
-      (p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.specs.toLowerCase().includes(q))
-  );
+  const f = getAdvancedFilterState();
+
+  let list = products.filter((p) => {
+    if (currentFilter !== 'all' && p.category !== currentFilter) return false;
+    if (f.brand !== 'all' && String(p.brand || '').toLowerCase() !== f.brand.toLowerCase()) return false;
+    if (f.ramMin > 0 && Number(p.ram_gb || 0) < f.ramMin) return false;
+    if (f.storageMin > 0 && Number(p.storage_gb || 0) < f.storageMin) return false;
+    if (f.gpu === 'dedicated' && !Number(p.dedicated_gpu)) return false;
+    if (f.gpu === 'integrated' && Number(p.dedicated_gpu)) return false;
+    if (f.maxWeight > 0 && (Number(p.weight_kg || 0) <= 0 || Number(p.weight_kg) > f.maxWeight)) return false;
+    if (f.maxPrice > 0 && Number(p.price || 0) > f.maxPrice) return false;
+    if (f.inStock && Number(p.stock || 0) <= 0) return false;
+    if (q) {
+      const hay = `${p.name || ''} ${p.brand || ''} ${p.specs || ''} ${p.cpu || ''} ${p.gpu || ''} ${p.display || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   if (sort === 'cheap') list.sort((a, b) => a.price - b.price);
   if (sort === 'expensive') list.sort((a, b) => b.price - a.price);
   if (sort === 'popular') list.sort((a, b) => b.rate - a.rate);
+
+  const hasActiveFilter = currentFilter !== 'all' || q !== '' || f.brand !== 'all' || f.ramMin > 0 || f.gpu !== 'all' || f.storageMin > 0 || f.maxWeight > 0 || f.maxPrice > 0 || f.inStock;
+  const countEl = document.getElementById('matchCount');
+  if (countEl) countEl.innerText = `${fa(list.length)} مدل`;
+  const clearBtn = document.getElementById('clearFiltersBtn');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !hasActiveFilter);
 
   document.getElementById('productGrid').innerHTML = list.map(productCard).join('');
   document.getElementById('emptyMsg').classList.toggle('hidden', list.length > 0);
@@ -136,7 +228,9 @@ function priceHtml(p) {
 function pictureHtml(p) {
   const off = p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
   const badge = p.stock <= 0 ? '<span class="off" style="background:#667085">ناموجود</span>' : off > 0 ? `<span class="off">${fa(off)}٪ تخفیف</span>` : '';
-  return `<div class="card-img" data-room="${roomOf(p.category)}">${badge}${p.image ? `<img class="photo" src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" decoding="async">` : ''}</div>`;
+  const isCmp = compareIds.includes(p.id);
+  const cmpBtn = `<button type="button" class="card-compare-btn ${isCmp ? 'active' : ''}" data-compare-id="${p.id}" aria-pressed="${isCmp}" onclick="event.stopPropagation();toggleCompare(${p.id})" title="مقایسه کنار هم">${svgIcon(isCmp ? 'check' : 'compare', 'ui-ic')}<span>${isCmp ? 'در مقایسه' : 'مقایسه'}</span></button>`;
+  return `<div class="card-img" data-room="${roomOf(p.category)}">${badge}${cmpBtn}${p.image ? `<img class="photo" src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" decoding="async">` : ''}</div>`;
 }
 function addButtonHtml(p) {
   return `<button type="button" class="add-btn" ${p.stock <= 0 ? 'disabled' : ''} onclick="addToCart(${p.id},false)">${p.stock <= 0 ? 'ناموجود' : `${svgIcon('bag', 'ui-ic ui-ic-sm')}<span>افزودن به سبد</span>`}</button>`;
@@ -144,10 +238,12 @@ function addButtonHtml(p) {
 const roomOf = (cat) => ({ gaming: 'gaming', student: 'student', engineering: 'eng' }[cat] || 'office');
 
 function productCard(p, i) {
+  const specSummary = cardSpecLine(p);
   return `<article class="card flip-card" data-id="${p.id}" data-room="${roomOf(p.category)}" style="animation-delay:${i * 0.07}s"><div class="flip">
     <div class="face front">${pictureHtml(p)}
       <div class="card-body">
         <h3><a href="/product/${p.id}">${esc(p.name)}</a></h3>
+        ${specSummary ? `<p class="card-spec-line">${esc(specSummary)}</p>` : ''}
         ${priceHtml(p)}
         <div class="card-actions">${addButtonHtml(p)}<button type="button" class="detail-btn" onclick="flipCard(this)">${svgIcon('sliders', 'ui-ic ui-ic-sm')}<span>مشخصات</span></button></div>
       </div>
@@ -183,6 +279,8 @@ function guessSpecLabel(raw) {
 }
 
 function parseSpecRows(p) {
+  const structured = getStructuredSpecRows(p);
+  if (structured.length) return structured;
   return String(p.specs || '')
     .split('|')
     .map((x) => x.trim())
@@ -193,7 +291,7 @@ function parseSpecRows(p) {
 function getRelatedProducts(p, limit = 4) {
   const pRoom = roomOf(p.category);
   const pTokens = new Set(
-    String(p.specs || '')
+    `${p.cpu || ''} ${p.gpu || ''} ${p.display || ''} ${p.specs || ''}`
       .toLowerCase()
       .split(/[|,\s/]+/)
       .filter((t) => t.length >= 2)
@@ -206,6 +304,7 @@ function getRelatedProducts(p, limit = 4) {
       const sameCat = x.category === p.category;
       const sameRoom = roomOf(x.category) === pRoom;
       const sameBrand = String(x.brand || '').toLowerCase() === String(p.brand || '').toLowerCase();
+      const sameGpuType = Boolean(Number(x.dedicated_gpu)) === Boolean(Number(p.dedicated_gpu));
       const ratio = p.price > 0 && x.price > 0 ? Math.min(x.price, p.price) / Math.max(x.price, p.price) : 0;
 
       if (sameCat) {
@@ -219,11 +318,13 @@ function getRelatedProducts(p, limit = 4) {
         score += 18;
         if (!sameCat) reason = `از برند ${x.brand}`;
       }
+      if (sameGpuType) score += 8;
+      if (Number(p.ram_gb) > 0 && Number(x.ram_gb) === Number(p.ram_gb)) score += 6;
       if (ratio >= 0.65) {
         score += Math.round(ratio * 20);
         if (!sameCat && !sameBrand && !sameRoom) reason = 'در همین بازه قیمتی';
       }
-      const xTokens = String(x.specs || '')
+      const xTokens = `${x.cpu || ''} ${x.gpu || ''} ${x.display || ''} ${x.specs || ''}`
         .toLowerCase()
         .split(/[|,\s/]+/)
         .filter((t) => t.length >= 2);
@@ -231,7 +332,7 @@ function getRelatedProducts(p, limit = 4) {
       for (const t of xTokens) {
         if (pTokens.has(t)) shared++;
       }
-      score += Math.min(shared * 4, 14);
+      score += Math.min(shared * 3, 12);
       if (x.stock > 0) score += 10;
       score += Number(x.rate || 0);
       return { product: x, score, reason };
@@ -460,6 +561,11 @@ function renderProductPage() {
             ${svgIcon('arrow-left', 'ui-ic ui-ic-sm')}
           </button>
 
+          <button type="button" class="pp-compare-btn ${compareIds.includes(p.id) ? 'active' : ''}" data-compare-id="${p.id}" aria-pressed="${compareIds.includes(p.id)}" onclick="toggleCompare(${p.id})">
+            ${svgIcon(compareIds.includes(p.id) ? 'check' : 'compare', 'ui-ic ui-ic-sm')}
+            <span>${compareIds.includes(p.id) ? 'اضافه‌شده به لیست مقایسه' : 'افزودن به مقایسه کنار هم'}</span>
+          </button>
+
           <div id="ppInCartNote" class="pp-incart-note ${inCart > 0 ? '' : 'hidden'}">
             ${inCart > 0 ? `${svgIcon('check', 'ui-ic ui-ic-xs')}<span>${fa(inCart)} عدد از این مدل در سبد خرید شماست.</span><button type="button" class="pp-inline-link" onclick="toggleCart(true)">مشاهده سبد</button>` : ''}
           </div>
@@ -497,6 +603,39 @@ function renderProductPage() {
             ${svgIcon(cm.icon, 'ui-ic ui-ic-sm')}
             <span>مشاهده همه مدل‌های ${esc(cm.label)}</span>
           </button>
+        </div>
+      </section>
+
+      <section class="pp-section" id="ppReviews" aria-label="نظرات کاربران">
+        <div class="pp-section-head">
+          <div>
+            <h3>نظرات و امتیاز کاربران</h3>
+            <p class="pp-section-desc" id="rvSummaryMeta">در حال بارگذاری نظرات…</p>
+          </div>
+        </div>
+        <div class="rv-grid">
+          <div id="rvListWrap" class="rv-list">
+            <div class="rv-empty">در حال دریافت نظرات…</div>
+          </div>
+          <form class="rv-form" id="rvForm" onsubmit="submitProductReview(event, ${p.id})">
+            <h4>ثبت نظر برای این محصول</h4>
+            <div>
+              <label for="rvAuthor">نام شما</label>
+              <input id="rvAuthor" type="text" maxlength="60" placeholder="مثلاً مریم احمدی" required>
+            </div>
+            <div>
+              <label>امتیاز شما</label>
+              <div class="rv-star-picker" role="radiogroup" aria-label="انتخاب امتیاز از ۱ تا ۵">
+                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-star="${n}" class="${n <= 5 ? 'on' : ''}" onclick="setReviewStar(${n})" aria-label="${fa(n)} ستاره" aria-pressed="${n <= 5 ? 'true' : 'false'}">★</button>`).join('')}
+              </div>
+            </div>
+            <div>
+              <label for="rvComment">متن نظر</label>
+              <textarea id="rvComment" rows="3" maxlength="1000" placeholder="تجربه خودتان درباره کیفیت، سرعت یا باتری را بنویسید…" required></textarea>
+            </div>
+            <button type="submit" class="btn primary full" id="rvSubmitBtn">ثبت نظر</button>
+            <p class="rv-msg hidden" id="rvMsg" role="status"></p>
+          </form>
         </div>
       </section>
 
@@ -539,7 +678,7 @@ function renderProductPage() {
     schemaEl.type = 'application/ld+json';
     document.head.appendChild(schemaEl);
   }
-  schemaEl.textContent = JSON.stringify({
+  const productSchema = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: p.name,
@@ -552,9 +691,11 @@ function renderProductPage() {
       priceCurrency: 'IRR',
       price: String(Math.round(Number(p.price || 0) * 10)),
       availability: p.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
-    },
-    aggregateRating: { '@type': 'AggregateRating', ratingValue: String(p.rate || 4.8), bestRating: '5', ratingCount: '12' }
-  });
+    }
+  };
+  schemaEl.textContent = JSON.stringify(productSchema);
+  rvRating = 5;
+  loadProductReviews(p.id, productSchema);
 
   if (!wasOpen || changedProduct) {
     page.scrollTop = 0;
@@ -562,6 +703,98 @@ function renderProductPage() {
     if (h) h.focus({ preventScroll: true });
   }
 }
+
+let rvRating = 5;
+function rvStarsText(n) {
+  const r = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+  return '★'.repeat(r) + '☆'.repeat(5 - r);
+}
+function fmtReviewDate(v) {
+  if (!v) return '';
+  const s = String(v).trim().replace(' ', 'T');
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z');
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+function setReviewStar(n) {
+  rvRating = Math.max(1, Math.min(5, Number(n) || 5));
+  document.querySelectorAll('.rv-star-picker button').forEach((btn) => {
+    const on = Number(btn.dataset.star) <= rvRating;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+async function loadProductReviews(productId, baseSchema) {
+  const wrap = document.getElementById('rvListWrap');
+  const meta = document.getElementById('rvSummaryMeta');
+  if (!wrap || !meta) return;
+  try {
+    const data = await api(`/reviews?productId=${encodeURIComponent(productId)}`);
+    if (ppProductId !== productId) return;
+    const items = Array.isArray(data.items) ? data.items : [];
+    const count = Number(data.count || items.length);
+    const avg = Number(data.average || 0);
+    meta.textContent = count > 0
+      ? `میانگین ${fa(avg)} از ۵ بر اساس ${fa(count)} نظر تاییدشده`
+      : 'هنوز نظری ثبت نشده است؛ اولین نفری باشید که دیدگاهتان را می‌نویسید.';
+    wrap.innerHTML = items.length
+      ? items.map((r) => `
+          <article class="rv-item">
+            <div class="rv-item-head">
+              <strong>${esc(r.author_name)}</strong>
+              <span class="rv-stars" aria-label="${fa(r.rating)} از ۵">${rvStarsText(r.rating)}</span>
+            </div>
+            <p>${esc(r.comment)}</p>
+            ${r.created_at ? `<small>${esc(fmtReviewDate(r.created_at))}</small>` : ''}
+          </article>`).join('')
+      : '<div class="rv-empty">هنوز نظر تاییدشده‌ای برای این محصول ثبت نشده است.</div>';
+    if (baseSchema && count > 0) {
+      const schemaEl = document.getElementById('dynamicProductSchema');
+      if (schemaEl) {
+        schemaEl.textContent = JSON.stringify({
+          ...baseSchema,
+          aggregateRating: { '@type': 'AggregateRating', ratingValue: String(avg), bestRating: '5', ratingCount: String(count) }
+        });
+      }
+    }
+  } catch (err) {
+    if (ppProductId !== productId) return;
+    meta.textContent = 'دریافت نظرات انجام نشد.';
+    wrap.innerHTML = '<div class="rv-empty">خطا در بارگذاری نظرات. کمی بعد دوباره تلاش کنید.</div>';
+  }
+}
+async function submitProductReview(e, productId) {
+  e.preventDefault();
+  const authorEl = document.getElementById('rvAuthor');
+  const commentEl = document.getElementById('rvComment');
+  const msgEl = document.getElementById('rvMsg');
+  const btn = document.getElementById('rvSubmitBtn');
+  if (!authorEl || !commentEl || !msgEl) return;
+  const authorName = authorEl.value.trim();
+  const comment = commentEl.value.trim();
+  const showMsg = (txt, isErr = false) => {
+    msgEl.textContent = txt;
+    msgEl.classList.toggle('err', isErr);
+    msgEl.classList.remove('hidden');
+  };
+  if (authorName.length < 2) { showMsg('نام باید حداقل ۲ کاراکتر باشد.', true); return; }
+  if (comment.length < 5) { showMsg('متن نظر باید حداقل ۵ کاراکتر باشد.', true); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/reviews', {
+      method: 'POST',
+      body: JSON.stringify({ productId: Number(productId), authorName, rating: rvRating, comment })
+    });
+    authorEl.value = '';
+    commentEl.value = '';
+    setReviewStar(5);
+    showMsg(res.message || 'نظر شما ثبت شد و پس از تایید مدیر نمایش داده می‌شود.');
+  } catch (err) {
+    showMsg(err.message || 'ثبت نظر ناموفق بود.', true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function openProduct(id) {
   history.pushState({ product: id }, '', '#product-' + id);
   renderProductPage();
@@ -574,10 +807,10 @@ function closeProduct() {
 
 // پشت کارت: مشخصات کالا
 function cardBack(p, addButton) {
-  const rows = String(p.specs || '').split('|').map((x) => x.trim()).filter(Boolean);
+  const rows = parseSpecRows(p);
   return `<div class="face back" inert>
     <h3>${esc(p.name)}</h3>
-    <ul>${rows.map((x) => `<li>${esc(x)}</li>`).join('')}<li>برند: ${esc(p.brand)}</li></ul>
+    <ul>${rows.map((r) => `<li><strong>${esc(r.label)}:</strong> ${esc(r.value)}</li>`).join('')}<li><strong>برند:</strong> ${esc(p.brand)}</li></ul>
     <p>${esc(p.description)}</p>
     <div class="back-actions">${addButton}<button type="button" class="flip-back" onclick="flipCard(this)">${svgIcon('rotate', 'ui-ic ui-ic-sm')}<span>برگشت</span></button></div>
   </div>`;
@@ -639,25 +872,59 @@ function toggleCart(o) {
 async function submitOrder() {
   const ids = Object.keys(cart);
   if (!ids.length) return;
-  const name = document.getElementById('checkoutName').value.trim();
-  const phone = document.getElementById('checkoutPhone').value.trim();
+  const val = (id) => (document.getElementById(id)?.value || '').trim();
+  const name = val('checkoutName');
+  const phone = val('checkoutPhone');
+  const address = val('checkoutAddress');
+  const postalCode = val('checkoutPostal')
+    .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/\D/g, '');
+  const note = val('checkoutNote');
   if (!name || !phone) {
     showToast('نام و شماره تماس را وارد کنید');
     return;
   }
+  if (address.length < 8) {
+    showToast('آدرس کامل پستی (حداقل ۸ کاراکتر) را وارد کنید');
+    return;
+  }
+  if (!/^\d{10}$/.test(postalCode)) {
+    showToast('کد پستی باید دقیقاً ۱۰ رقم باشد');
+    return;
+  }
   try {
     const items = ids.map((id) => ({ productId: Number(id), quantity: cart[id] }));
-    const order = await api('/orders', { method: 'POST', body: JSON.stringify({ customer: { name, phone }, items }) });
+    const order = await api('/orders', {
+      method: 'POST',
+      body: JSON.stringify({ customer: { name, phone, address, postalCode, note }, items })
+    });
     cart = {};
     updateCart();
-    document.getElementById('checkoutName').value = '';
-    document.getElementById('checkoutPhone').value = '';
+    ['checkoutName', 'checkoutPhone', 'checkoutAddress', 'checkoutPostal', 'checkoutNote'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
     toggleCart(false);
     products = await api('/products?onlyActive=1').catch(() => products);
     render();
     window.houseRefresh?.();
     renderProductPage();
-    showToast(`سفارش ${order.order_number} ثبت شد — به‌زودی با شما تماس می‌گیریم`);
+    const mc = document.getElementById('modalContent');
+    if (mc) {
+      mc.innerHTML = `
+        <h3 style="margin-bottom:8px">سفارش شما با موفقیت ثبت شد</h3>
+        <p style="color:var(--muted);line-height:1.8;margin-bottom:14px">کد رهگیری سفارش شما:</p>
+        <div style="padding:12px 14px;border-radius:10px;background:var(--panel-2);border:1px solid var(--border);font-size:20px;font-weight:900;text-align:center;direction:ltr;margin-bottom:16px">${esc(order.order_number)}</div>
+        <p style="color:var(--muted);font-size:13.5px;line-height:1.75;margin-bottom:18px">به‌زودی با شماره تماس شما هماهنگ می‌کنیم. همچنین می‌توانید هر زمان وضعیت سفارش را با کد رهگیری و شماره تماس پیگیری کنید.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a class="btn primary" href="/track?code=${encodeURIComponent(order.order_number)}">پیگیری سفارش</a>
+          <button type="button" class="btn ghost" onclick="closeModal()">بستن</button>
+        </div>`;
+      document.getElementById('modal').classList.add('open');
+      document.getElementById('overlay').style.display = 'block';
+    }
+    showToast(`سفارش ${order.order_number} ثبت شد`);
   } catch (err) {
     showToast(err.message || 'ثبت سفارش ناموفق بود');
   }
@@ -686,22 +953,283 @@ function openSellModal() {
   document.getElementById('overlay').style.display = 'block';
 }
 function filterByBrand(b) {
-  document.getElementById('searchInput').value = b;
+  const brandSel = document.getElementById('filterBrand');
+  if (brandSel && [...brandSel.options].some((o) => o.value.toLowerCase() === String(b).toLowerCase())) {
+    brandSel.value = [...brandSel.options].find((o) => o.value.toLowerCase() === String(b).toLowerCase()).value;
+    document.getElementById('searchInput').value = '';
+  } else {
+    document.getElementById('searchInput').value = b;
+  }
   currentFilter = 'all';
   document.querySelectorAll('#filters button').forEach((x) => x.classList.toggle('active', x.dataset.filter === 'all'));
   render();
   document.getElementById('products').scrollIntoView({ behavior: 'smooth' });
 }
 
+// ---------- مقایسه کنار هم ۲ تا ۳ لپ‌تاپ ----------
+function loadCompare() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(COMPARE_KEY) || '[]');
+    if (Array.isArray(raw)) {
+      const validIds = new Set(products.map((p) => p.id));
+      compareIds = [...new Set(raw.map(Number).filter((id) => validIds.has(id)))].slice(0, MAX_COMPARE);
+    } else {
+      compareIds = [];
+    }
+  } catch (e) {
+    compareIds = [];
+  }
+}
+
+function saveCompare() {
+  try { localStorage.setItem(COMPARE_KEY, JSON.stringify(compareIds)); } catch (e) {}
+}
+
+function syncCompareButtons() {
+  document.querySelectorAll('[data-compare-id]').forEach((btn) => {
+    const id = Number(btn.dataset.compareId);
+    const active = compareIds.includes(id);
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    const use = btn.querySelector('use');
+    if (use) use.setAttribute('href', active ? '#ic-check' : '#ic-compare');
+    const span = btn.querySelector('span');
+    if (span) {
+      span.innerText = btn.classList.contains('pp-compare-btn')
+        ? (active ? 'اضافه‌شده به لیست مقایسه' : 'افزودن به مقایسه کنار هم')
+        : (active ? 'در مقایسه' : 'مقایسه');
+    }
+  });
+}
+
+function renderCompareBar() {
+  const bar = document.getElementById('compareBar');
+  const itemsEl = document.getElementById('compareBarItems');
+  const countEl = document.getElementById('compareBarCount');
+  const goBtn = document.getElementById('compareGoBtn');
+  if (!bar || !itemsEl || !countEl || !goBtn) return;
+
+  const selected = compareIds.map((id) => products.find((p) => p.id === id)).filter(Boolean);
+  bar.classList.toggle('hidden', selected.length === 0);
+  if (!selected.length) return;
+
+  itemsEl.innerHTML = selected.map((p) => `
+    <div class="compare-chip">
+      <span class="compare-chip-thumb" data-room="${roomOf(p.category)}">${p.image ? `<img src="${esc(p.image)}" alt="">` : ''}</span>
+      <span class="compare-chip-name">${esc(p.name)}</span>
+      <button type="button" class="compare-chip-rm" onclick="toggleCompare(${p.id})" aria-label="حذف ${esc(p.name)} از مقایسه">${svgIcon('x', 'ui-ic ui-ic-xs')}</button>
+    </div>`).join('');
+
+  countEl.innerText = `${fa(selected.length)} از ${fa(MAX_COMPARE)} مدل`;
+  goBtn.disabled = selected.length < 2;
+  const goSpan = goBtn.querySelector('span');
+  if (goSpan) goSpan.innerText = selected.length < 2 ? '۱ مدل دیگر انتخاب کنید' : `مقایسه (${fa(selected.length)})`;
+}
+
+function toggleCompare(id) {
+  const numId = Number(id);
+  const idx = compareIds.indexOf(numId);
+  if (idx >= 0) {
+    compareIds.splice(idx, 1);
+  } else {
+    if (compareIds.length >= MAX_COMPARE) {
+      showToast(`حداکثر ${fa(MAX_COMPARE)} لپ‌تاپ را می‌توان هم‌زمان مقایسه کرد`);
+      return;
+    }
+    compareIds.push(numId);
+    showToast(compareIds.length === 1 ? 'به مقایسه اضافه شد — حداقل ۱ مدل دیگر انتخاب کنید' : 'به لیست مقایسه اضافه شد');
+  }
+  saveCompare();
+  syncCompareButtons();
+  renderCompareBar();
+  if (document.getElementById('compareModal')?.classList.contains('open')) {
+    if (compareIds.length < 2) closeCompareModal();
+    else renderCompareTable();
+  }
+}
+
+function clearCompare() {
+  compareIds = [];
+  saveCompare();
+  syncCompareButtons();
+  renderCompareBar();
+  closeCompareModal();
+}
+
+function openCompareModal() {
+  if (compareIds.length < 2) {
+    showToast('برای مقایسه حداقل ۲ لپ‌تاپ انتخاب کنید');
+    return;
+  }
+  const modal = document.getElementById('compareModal');
+  if (!modal) return;
+  renderCompareTable();
+  modal.classList.add('open');
+  document.documentElement.style.overflow = 'hidden';
+}
+
+function closeCompareModal() {
+  const modal = document.getElementById('compareModal');
+  if (!modal) return;
+  modal.classList.remove('open');
+  const ppOpen = document.getElementById('productPage')?.classList.contains('open');
+  const shopOpen = document.getElementById('shop')?.classList.contains('open');
+  if (!ppOpen && !shopOpen) document.documentElement.style.overflow = '';
+}
+
+function toggleCompareDiff() {
+  compareOnlyDiff = !compareOnlyDiff;
+  const btn = document.getElementById('compareDiffBtn');
+  if (btn) btn.setAttribute('aria-pressed', compareOnlyDiff ? 'true' : 'false');
+  renderCompareTable();
+}
+
+function renderCompareTable() {
+  const wrap = document.getElementById('compareTableWrap');
+  const sub = document.getElementById('compareModalSub');
+  if (!wrap) return;
+  const selected = compareIds.map((id) => products.find((p) => p.id === id)).filter(Boolean);
+  if (selected.length < 2) {
+    wrap.innerHTML = '<div class="compare-empty">برای نمایش جدول مقایسه، حداقل ۲ لپ‌تاپ انتخاب کنید.</div>';
+    return;
+  }
+  if (sub) sub.innerText = `مقایسه قیمت و مشخصات فنی ${fa(selected.length)} مدل انتخابی`;
+
+  const bestPrice = Math.min(...selected.map((p) => Number(p.price || 0)).filter((n) => n > 0));
+  const bestRam = Math.max(...selected.map((p) => Number(p.ram_gb || 0)));
+  const bestStorage = Math.max(...selected.map((p) => Number(p.storage_gb || 0)));
+  const bestWeight = Math.min(...selected.map((p) => Number(p.weight_kg || 0)).filter((n) => n > 0));
+  const bestRate = Math.max(...selected.map((p) => Number(p.rate || 0)));
+
+  const rows = [
+    {
+      label: 'قیمت',
+      cls: 'cmp-row-price',
+      vals: selected.map((p) => ({
+        key: String(p.price || 0),
+        html: `${p.old_price > p.price ? `<span class="compare-old-price">${fa(p.old_price)}</span>` : ''}${fa(p.price)} <small style="font-weight:600;font-size:12px">تومان</small>`,
+        best: selected.some((x) => x.price !== p.price) && Number(p.price) === bestPrice
+      }))
+    },
+    {
+      label: 'وضعیت موجودی',
+      vals: selected.map((p) => ({
+        key: p.stock > 0 ? 'in' : 'out',
+        html: p.stock > 0 ? `موجود (${fa(p.stock)} عدد)` : 'ناموجود',
+        best: false
+      }))
+    },
+    {
+      label: 'امتیاز کاربران',
+      vals: selected.map((p) => ({
+        key: String(p.rate || 0),
+        html: `${fa(p.rate)} از ۵`,
+        best: selected.some((x) => Number(x.rate) !== Number(p.rate)) && Number(p.rate) === bestRate
+      }))
+    },
+    {
+      label: 'دسته‌بندی',
+      vals: selected.map((p) => {
+        const lbl = catMeta(p.category).label;
+        return { key: lbl, html: esc(lbl), best: false };
+      })
+    },
+    {
+      label: 'پردازنده',
+      vals: selected.map((p) => ({ key: p.cpu || '—', html: esc(p.cpu || '—'), best: false }))
+    },
+    {
+      label: 'کارت گرافیک',
+      vals: selected.map((p) => {
+        const tag = p.gpu ? (Number(p.dedicated_gpu) ? ' (مجزا)' : '') : '';
+        const text = p.gpu ? `${p.gpu}${tag}` : '—';
+        return { key: text, html: esc(text), best: selected.some((x) => Number(x.dedicated_gpu) !== Number(p.dedicated_gpu)) && Number(p.dedicated_gpu) === 1 };
+      })
+    },
+    {
+      label: 'حافظه رم',
+      vals: selected.map((p) => {
+        const n = Number(p.ram_gb || 0);
+        const txt = n > 0 ? `${fa(n)} گیگابایت` : '—';
+        return { key: String(n), html: txt, best: n > 0 && selected.some((x) => Number(x.ram_gb || 0) !== n) && n === bestRam };
+      })
+    },
+    {
+      label: 'حافظه ذخیره‌سازی',
+      vals: selected.map((p) => {
+        const n = Number(p.storage_gb || 0);
+        const txt = n > 0 ? formatStorageFa(n) : '—';
+        return { key: String(n), html: txt, best: n > 0 && selected.some((x) => Number(x.storage_gb || 0) !== n) && n === bestStorage };
+      })
+    },
+    {
+      label: 'صفحه‌نمایش',
+      vals: selected.map((p) => ({ key: p.display || '—', html: esc(p.display || '—'), best: false }))
+    },
+    {
+      label: 'وزن دستگاه',
+      vals: selected.map((p) => {
+        const n = Number(p.weight_kg || 0);
+        const txt = n > 0 ? `${fa(n)} کیلوگرم` : '—';
+        return { key: String(n), html: txt, best: n > 0 && selected.some((x) => Number(x.weight_kg || 0) !== n) && n === bestWeight };
+      })
+    }
+  ];
+
+  const headCols = selected.map((p) => `
+    <th class="compare-prod-head">
+      <div class="compare-prod-top">
+        <span class="compare-prod-brand">${esc(p.brand)}</span>
+        <button type="button" class="compare-prod-rm" onclick="toggleCompare(${p.id})" aria-label="حذف ${esc(p.name)}">${svgIcon('x', 'ui-ic ui-ic-xs')}<span>حذف</span></button>
+      </div>
+      <div class="compare-prod-media" data-room="${roomOf(p.category)}" onclick="closeCompareModal();openProduct(${p.id})">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy" decoding="async">` : ''}</div>
+      <a href="/product/${p.id}" class="compare-prod-title" onclick="event.preventDefault();closeCompareModal();openProduct(${p.id})">${esc(p.name)}</a>
+      <button type="button" class="add-btn compare-prod-add" ${p.stock <= 0 ? 'disabled' : ''} onclick="addToCart(${p.id},false)">${p.stock <= 0 ? 'ناموجود' : `${svgIcon('bag', 'ui-ic ui-ic-xs')}<span>افزودن به سبد</span>`}</button>
+    </th>`).join('');
+
+  let shownRows = 0;
+  const bodyRows = rows.map((r) => {
+    const allSame = r.vals.every((v) => v.key === r.vals[0].key);
+    if (!compareOnlyDiff || !allSame) shownRows++;
+    const trClass = [r.cls || '', compareOnlyDiff && allSame ? 'cmp-diff-same' : ''].filter(Boolean).join(' ');
+    return `<tr${trClass ? ` class="${trClass}"` : ''}><td>${esc(r.label)}</td>${r.vals.map((v) => `<td${v.best ? ' class="cmp-best"' : ''}>${v.html}</td>`).join('')}</tr>`;
+  }).join('');
+
+  wrap.innerHTML = shownRows === 0
+    ? '<div class="compare-empty">همه مشخصات مدل‌های انتخابی یکسان است.</div>'
+    : `<table class="compare-table"><thead><tr><th>مشخصات</th>${headCols}</tr></thead><tbody>${bodyRows}</tbody></table>`;
+}
+
 function initInteractions() {
   document.getElementById('brandTrack').innerHTML = [...brands, ...brands]
     .map((b) => `<button class="brand-chip" onclick="filterByBrand('${b}')">${b}</button>`)
     .join('');
-  document.getElementById('filters').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') setCat(e.target.dataset.filter); });
+  document.getElementById('filters').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-filter]');
+    if (btn) setCat(btn.dataset.filter);
+  });
   document.getElementById('searchInput').addEventListener('input', render);
   document.getElementById('sortSelect').addEventListener('change', render);
+  ['filterBrand', 'filterRam', 'filterGpu', 'filterStorage', 'filterWeight', 'filterPrice'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', render);
+  });
+  const stockBtn = document.getElementById('filterInStock');
+  if (stockBtn) {
+    stockBtn.addEventListener('click', () => {
+      stockBtn.setAttribute('aria-pressed', stockBtn.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+      render();
+    });
+  }
+  document.getElementById('clearFiltersBtn')?.addEventListener('click', clearAllFilters);
+  document.getElementById('compareModal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeCompareModal();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (document.getElementById('compareModal')?.classList.contains('open')) {
+      closeCompareModal();
+      return;
+    }
     const drawerOpen = document.getElementById('cartDrawer').classList.contains('open');
     closeModal();
     toggleCart(false);
@@ -743,6 +1271,8 @@ async function boot() {
     if (savedCart && typeof savedCart === 'object') cart = savedCart;
   } catch (e) {}
   applySettingsToPage();
+  loadCompare();
+  populateBrandFilter();
   initInteractions();
   const qCat = new URLSearchParams(location.search).get('cat');
   if (qCat && ['all', 'gaming', 'work', 'engineering', 'ultrabook', 'student'].includes(qCat)) {
@@ -754,6 +1284,7 @@ async function boot() {
     render();
   }
   updateCart();
+  renderCompareBar();
   window.houseRefresh?.();
   renderProductPage();
   window.houseSign?.(settings.siteName);

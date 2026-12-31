@@ -42,6 +42,7 @@
   <symbol id="ic-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
   <symbol id="ic-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
   <symbol id="ic-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="ic-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
 </svg>
 
 <div id="loginPage">
@@ -66,6 +67,7 @@
     <button type="button" class="nav-item active" data-page="dashboard" onclick="goPage('dashboard',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-chart"/></svg><span>داشبورد</span></button>
     <button type="button" class="nav-item" data-page="productsPage" onclick="goPage('productsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-bag"/></svg><span>محصولات</span><span class="badge" id="sideProdCount">۰</span></button>
     <button type="button" class="nav-item" data-page="ordersPage" onclick="goPage('ordersPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-box"/></svg><span>سفارش‌ها</span></button>
+    <button type="button" class="nav-item" data-page="reviewsPage" onclick="goPage('reviewsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-star"/></svg><span>نظرات</span><span class="badge" id="sideReviewBadge" style="display:none">۰</span></button>
     <button type="button" class="nav-item" data-page="customersPage" onclick="goPage('customersPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-users"/></svg><span>مشتریان</span></button>
     <button type="button" class="nav-item" data-page="customizePage" onclick="goPage('customizePage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-palette"/></svg><span>ظاهر و متن سایت</span></button>
     <button type="button" class="nav-item" data-page="settingsPage" onclick="goPage('settingsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-settings"/></svg><span>تنظیمات فروشگاه</span></button>
@@ -122,7 +124,22 @@
       <div class="panel">
         <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-box"/></svg>مدیریت سفارش‌ها</h3><button class="btn btn-ghost" type="button" onclick="exportOrdersCsv()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-download"/></svg><span>خروجی CSV</span></button></div>
         <div class="toolbar"><input id="orderSearch" type="search" placeholder="جستجوی نام مشتری، شماره تماس یا شماره سفارش..." oninput="renderOrders()"></div>
-        <div class="table-wrap"><table><thead><tr><th>شماره سفارش</th><th>مشتری</th><th>محصول</th><th>مبلغ</th><th>تاریخ</th><th>وضعیت</th></tr></thead><tbody id="ordersTable"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>شماره سفارش</th><th>مشتری و آدرس</th><th>محصول</th><th>مبلغ</th><th>تاریخ</th><th>وضعیت</th></tr></thead><tbody id="ordersTable"></tbody></table></div>
+      </div>
+    </section>
+
+    <section id="reviewsPage" class="page">
+      <div class="panel">
+        <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-star"/></svg>مدیریت نظرات کاربران</h3><span id="reviewCountTxt" style="color:var(--muted);font-size:13px"></span></div>
+        <div class="toolbar">
+          <select id="reviewStatusFilter" onchange="refreshReviews()">
+            <option value="all">همه نظرات</option>
+            <option value="pending">در انتظار تایید</option>
+            <option value="approved">تایید شده</option>
+            <option value="rejected">رد شده</option>
+          </select>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>محصول</th><th>نویسنده</th><th>امتیاز</th><th>متن نظر</th><th>تاریخ</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="reviewsTable"></tbody></table></div>
       </div>
     </section>
 
@@ -263,7 +280,14 @@
       <div class="field"><label>موجودی انبار</label><input id="fStock" type="number" min="0" value="10"></div>
       <div class="field"><label>وضعیت</label><select id="fStatus"><option value="on">فعال</option><option value="off">غیرفعال</option></select></div>
       <div class="field" style="grid-column:1/-1"><label>عکس محصول</label><input id="fImage" type="file" accept="image/jpeg,image/png,image/webp"><div id="imageBox" style="display:none;margin-top:8px"><img id="imagePreview" alt="پیش‌نمایش عکس" style="max-width:160px;border-radius:10px;display:block;margin-bottom:8px"><button type="button" class="act-btn danger" id="imageRemove"><svg class="ui-ic ui-ic-xs" aria-hidden="true"><use href="#ic-trash"/></svg><span>حذف عکس</span></button></div></div>
-      <div class="field" style="grid-column:1/-1"><label>مشخصات فنی</label><input id="fSpecs"></div>
+      <div class="field"><label>پردازنده (CPU)</label><input id="fCpu" maxlength="120" placeholder="مثلاً Intel Core i7 یا Apple M3"></div>
+      <div class="field"><label>کارت گرافیک (GPU)</label><input id="fGpu" maxlength="120" placeholder="مثلاً NVIDIA RTX 4060"></div>
+      <div class="field"><label>نوع گرافیک</label><select id="fDedicatedGpu"><option value="auto">تشخیص خودکار</option><option value="1">گرافیک مجزا</option><option value="0">گرافیک یکپارچه</option></select></div>
+      <div class="field"><label>رم (گیگابایت)</label><input id="fRam" type="number" min="0" max="512" step="1" placeholder="مثلاً 16"></div>
+      <div class="field"><label>حافظه SSD (گیگابایت)</label><input id="fStorage" type="number" min="0" max="16384" step="1" placeholder="مثلاً 512 یا 1024"></div>
+      <div class="field"><label>وزن (کیلوگرم)</label><input id="fWeight" type="number" min="0" max="15" step="0.01" placeholder="مثلاً 1.4"></div>
+      <div class="field" style="grid-column:1/-1"><label>صفحه‌نمایش</label><input id="fDisplay" maxlength="120" placeholder="مثلاً 14.2 اینچ 2.5K"></div>
+      <div class="field" style="grid-column:1/-1"><label>خلاصه مشخصات (اختیاری — در صورت خالی‌بودن خودکار ساخته می‌شود)</label><input id="fSpecs" maxlength="1000"></div>
       <div class="field" style="grid-column:1/-1"><label>توضیحات</label><textarea id="fDesc" rows="2"></textarea></div>
     </div>
     <div class="modal-actions"><button class="btn btn-primary" type="submit"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>ذخیره محصول</span></button><button class="btn btn-ghost" type="button" onclick="closeModal()">انصراف</button></div>

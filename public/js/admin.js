@@ -149,6 +149,7 @@ async function enterPanel() {
   await Promise.all([
     refreshProducts(),
     renderOrders(),
+    refreshReviews(),
     renderCustomers(),
     loadStats(),
     loadCustomizationToForm(),
@@ -198,7 +199,7 @@ function toggleTheme() {
 })();
 
 // ---------- ناوبری بین صفحات ----------
-const titles = { dashboard: 'داشبورد', productsPage: 'مدیریت محصولات', ordersPage: 'مدیریت سفارش‌ها', customersPage: 'مشتریان', customizePage: 'ظاهر و متن سایت', settingsPage: 'تنظیمات فروشگاه' };
+const titles = { dashboard: 'داشبورد', productsPage: 'مدیریت محصولات', ordersPage: 'مدیریت سفارش‌ها', reviewsPage: 'مدیریت نظرات', customersPage: 'مشتریان', customizePage: 'ظاهر و متن سایت', settingsPage: 'تنظیمات فروشگاه' };
 function goPage(id, btn) {
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
@@ -211,6 +212,7 @@ function goPage(id, btn) {
   if (id === 'dashboard') loadStats();
   if (id === 'productsPage') refreshProducts();
   if (id === 'ordersPage') renderOrders();
+  if (id === 'reviewsPage') refreshReviews();
   if (id === 'customersPage') renderCustomers();
   if (id === 'customizePage') { loadCustomizationToForm(); updatePreview(); }
   if (id === 'settingsPage') { loadStoreSettingsToForm(); loadAccountForm(); }
@@ -304,10 +306,30 @@ async function refreshProducts() {
     showToast(err.message, true);
   }
 }
+function formatAdminStorage(gb) {
+  const n = Number(gb || 0);
+  if (!n) return '';
+  return n >= 1024 && n % 1024 === 0 ? `${fa(n / 1024)} ترابایت` : `${fa(n)} گیگ`;
+}
+function adminSpecSummary(p) {
+  const parts = [];
+  if (p.cpu) parts.push(p.cpu);
+  if (p.gpu) parts.push(p.gpu);
+  if (Number(p.ram_gb) > 0) parts.push(`رم ${fa(p.ram_gb)} گیگ`);
+  if (Number(p.storage_gb) > 0) parts.push(`${formatAdminStorage(p.storage_gb)} SSD`);
+  if (p.display) parts.push(p.display);
+  if (Number(p.weight_kg) > 0) parts.push(`${fa(p.weight_kg)} کیلو`);
+  return parts.length ? parts.join(' | ') : (p.specs || '');
+}
 function renderProducts() {
   const q = (document.getElementById('prodSearch').value || '').trim().toLowerCase();
   const cat = document.getElementById('prodCatFilter').value;
-  const list = products.filter((p) => (cat === 'all' || p.category === cat) && (p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || String(p.specs || '').toLowerCase().includes(q)));
+  const list = products.filter((p) => {
+    if (cat !== 'all' && p.category !== cat) return false;
+    if (!q) return true;
+    const hay = `${p.name || ''} ${p.brand || ''} ${p.specs || ''} ${p.cpu || ''} ${p.gpu || ''} ${p.display || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
   document.getElementById('prodCountTxt').innerText = fa(list.length) + ' محصول';
   document.getElementById('productsTable').innerHTML = list.length
     ? list.map((p) => {
@@ -315,7 +337,7 @@ function renderProducts() {
           ? `<span class="prod-emoji"><img src="${esc(p.image)}" alt=""></span>`
           : `<span class="prod-emoji" style="background:${catColors[p.category] || catColors.work}">${svgIcon('laptop', 'ui-ic')}</span>`;
         return `<tr>
-        <td><div class="prod-cell">${thumb}<div><b>${esc(p.name)}</b><br><small style="color:var(--muted)">${esc(p.brand)} | ${esc(p.specs || '')}</small></div></div></td>
+        <td><div class="prod-cell">${thumb}<div><b>${esc(p.name)}</b><br><small style="color:var(--muted)">${esc(p.brand)} | ${esc(adminSpecSummary(p))}</small></div></div></td>
         <td><span class="pill cat">${esc(catNames[p.category] || p.category || '')}</span></td>
         <td><b>${fa(p.price)}</b> تومان${p.old_price && p.old_price > p.price ? `<br><small style="color:var(--muted);text-decoration:line-through">${fa(p.old_price)}</small>` : ''}</td>
         <td>${p.stock <= 3 ? `<span class="pill off">${fa(p.stock)} عدد (کم)</span>` : fa(p.stock) + ' عدد'}</td>
@@ -333,12 +355,20 @@ function openProductModal(id) {
     document.getElementById('modalTitle').innerText = 'ویرایش محصول';
     set('fId', p.id); set('fName', p.name); set('fBrand', p.brand); set('fCat', p.category);
     set('fEmoji', p.emoji || ''); set('fPrice', p.price); set('fOld', p.old_price || '');
-    set('fStock', p.stock); set('fStatus', p.status); set('fSpecs', p.specs || ''); set('fDesc', p.description || '');
+    set('fStock', p.stock); set('fStatus', p.status);
+    set('fCpu', p.cpu || ''); set('fGpu', p.gpu || '');
+    set('fDedicatedGpu', p.dedicated_gpu ? '1' : '0');
+    set('fRam', p.ram_gb || ''); set('fStorage', p.storage_gb || '');
+    set('fWeight', p.weight_kg || ''); set('fDisplay', p.display || '');
+    set('fSpecs', p.specs || ''); set('fDesc', p.description || '');
     setImage(p.image);
   } else {
     document.getElementById('modalTitle').innerText = 'افزودن محصول جدید';
     set('fId', ''); set('fName', ''); set('fBrand', ''); set('fEmoji', '💻'); set('fPrice', '');
-    set('fOld', ''); set('fStock', 10); set('fStatus', 'on'); set('fSpecs', ''); set('fDesc', '');
+    set('fOld', ''); set('fStock', 10); set('fStatus', 'on');
+    set('fCpu', ''); set('fGpu', ''); set('fDedicatedGpu', 'auto');
+    set('fRam', ''); set('fStorage', ''); set('fWeight', ''); set('fDisplay', '');
+    set('fSpecs', ''); set('fDesc', '');
     setImage('');
   }
   document.getElementById('fImage').value = '';
@@ -355,6 +385,10 @@ document.addEventListener('keydown', (e) => {
 document.getElementById('productForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = document.getElementById('fId').value;
+  const dedVal = document.getElementById('fDedicatedGpu').value;
+  const rawRam = document.getElementById('fRam').value.trim();
+  const rawStorage = document.getElementById('fStorage').value.trim();
+  const rawWeight = document.getElementById('fWeight').value.trim();
   const data = {
     name: document.getElementById('fName').value.trim(),
     brand: document.getElementById('fBrand').value.trim(),
@@ -364,10 +398,17 @@ document.getElementById('productForm').addEventListener('submit', async (e) => {
     old_price: +document.getElementById('fOld').value || 0,
     stock: +document.getElementById('fStock').value || 0,
     status: document.getElementById('fStatus').value,
+    cpu: document.getElementById('fCpu').value.trim(),
+    gpu: document.getElementById('fGpu').value.trim(),
+    ram_gb: rawRam === '' ? 0 : +rawRam,
+    storage_gb: rawStorage === '' ? 0 : +rawStorage,
+    weight_kg: rawWeight === '' ? 0 : +rawWeight,
+    display: document.getElementById('fDisplay').value.trim(),
     specs: document.getElementById('fSpecs').value.trim(),
     description: document.getElementById('fDesc').value.trim(),
     image: productImage
   };
+  if (dedVal === '1' || dedVal === '0') data.dedicated_gpu = Number(dedVal);
   try {
     if (id) {
       await api(`/products/${id}`, { method: 'PUT', body: JSON.stringify(data) });
@@ -428,7 +469,13 @@ async function renderOrders() {
   document.getElementById('ordersTable').innerHTML = list.length
     ? list.map((o) => `<tr>
         <td><b>${esc(o.order_number)}</b></td>
-        <td>${esc(o.customer_name)}<br><small style="color:var(--muted)">${esc(o.customer_phone)}</small></td>
+        <td style="max-width:260px">
+          <b>${esc(o.customer_name)}</b><br>
+          <small style="color:var(--muted);direction:ltr;display:inline-block">${esc(o.customer_phone)}</small>
+          ${o.address ? `<br><small style="color:var(--muted)">آدرس: ${esc(o.address)}</small>` : ''}
+          ${o.postal_code ? `<br><small style="color:var(--muted)">کد پستی: ${esc(o.postal_code)}</small>` : ''}
+          ${o.note ? `<br><small style="color:var(--muted)">یادداشت: ${esc(o.note)}</small>` : ''}
+        </td>
         <td>${(o.items || []).map((it) => `${esc(it.product_name)} ×${fa(it.quantity)}`).join('، ') || '-'}</td>
         <td><b>${fa(o.total_amount)}</b> تومان</td>
         <td>${fmtDate(o.created_at)}<br><small style="color:var(--muted)">${fmtTime(o.created_at)}</small></td>
@@ -447,12 +494,15 @@ async function exportOrdersCsv() {
   try {
     const list = await api('/orders' + (q ? `?search=${encodeURIComponent(q)}` : ''));
     if (!list.length) { showToast('سفارشی برای خروجی وجود ندارد', true); return; }
-    const rows = [['شماره سفارش', 'مشتری', 'شماره تماس', 'محصولات', 'مبلغ (تومان)', 'وضعیت', 'تاریخ', 'ساعت']];
+    const rows = [['شماره سفارش', 'مشتری', 'شماره تماس', 'آدرس', 'کد پستی', 'یادداشت', 'محصولات', 'مبلغ (تومان)', 'وضعیت', 'تاریخ', 'ساعت']];
     for (const o of list) {
       rows.push([
         o.order_number,
         o.customer_name,
         o.customer_phone,
+        o.address || '',
+        o.postal_code || '',
+        o.note || '',
         (o.items || []).map((it) => `${it.product_name} ×${it.quantity}`).join('، '),
         o.total_amount,
         o.status,
@@ -485,6 +535,63 @@ async function changeStatus(orderId, status) {
   } catch (err) {
     showToast(err.message, true);
     renderOrders();
+  }
+}
+
+// ---------- نظرات کاربران ----------
+function reviewPill(s) { if (s === 'approved') return 'on'; if (s === 'rejected') return 'off'; return 'cat'; }
+function reviewLabel(s) { if (s === 'approved') return 'تایید شده'; if (s === 'rejected') return 'رد شده'; return 'در انتظار تایید'; }
+async function refreshReviews() {
+  const status = document.getElementById('reviewStatusFilter')?.value || 'all';
+  try {
+    const data = await api('/reviews/admin' + (status !== 'all' ? `?status=${encodeURIComponent(status)}` : ''));
+    const list = Array.isArray(data.items) ? data.items : [];
+    const pending = Number(data.pendingCount || 0);
+    const badge = document.getElementById('sideReviewBadge');
+    if (badge) {
+      badge.innerText = fa(pending);
+      badge.style.display = pending > 0 ? '' : 'none';
+    }
+    const cnt = document.getElementById('reviewCountTxt');
+    if (cnt) cnt.innerText = fa(list.length) + ' نظر';
+    const tbody = document.getElementById('reviewsTable');
+    if (!tbody) return;
+    tbody.innerHTML = list.length
+      ? list.map((r) => `<tr>
+          <td><b>${esc(r.product_name || '#' + r.product_id)}</b></td>
+          <td>${esc(r.author_name)}</td>
+          <td style="white-space:nowrap;color:#f59e0b">${'★'.repeat(Math.max(0, Math.min(5, Number(r.rating) || 0)))}</td>
+          <td style="max-width:300px;white-space:normal;line-height:1.6">${esc(r.comment)}</td>
+          <td>${fmtDate(r.created_at)}<br><small style="color:var(--muted)">${fmtTime(r.created_at)}</small></td>
+          <td><span class="pill ${reviewPill(r.status)}">${reviewLabel(r.status)}</span></td>
+          <td style="white-space:nowrap">
+            ${r.status !== 'approved' ? `<button type="button" class="act-btn" onclick="setReviewStatus(${r.id}, 'approved')">${svgIcon('check', 'ui-ic ui-ic-xs')}<span>تایید</span></button> ` : ''}
+            ${r.status !== 'rejected' ? `<button type="button" class="act-btn" onclick="setReviewStatus(${r.id}, 'rejected')"><span>رد</span></button> ` : ''}
+            <button type="button" class="act-btn danger" onclick="deleteReview(${r.id})">${svgIcon('trash', 'ui-ic ui-ic-xs')}<span>حذف</span></button>
+          </td>
+        </tr>`).join('')
+      : `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px">نظری با این فیلتر پیدا نشد.</td></tr>`;
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+async function setReviewStatus(id, status) {
+  try {
+    await api(`/reviews/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    showToast(status === 'approved' ? 'نظر تایید و روی سایت منتشر شد' : 'وضعیت نظر به‌روزرسانی شد');
+    await Promise.all([refreshReviews(), refreshProducts()]);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+async function deleteReview(id) {
+  if (!confirm('حذف این نظر قطعی است؟')) return;
+  try {
+    await api(`/reviews/${id}`, { method: 'DELETE' });
+    showToast('نظر حذف شد');
+    await Promise.all([refreshReviews(), refreshProducts()]);
+  } catch (err) {
+    showToast(err.message, true);
   }
 }
 

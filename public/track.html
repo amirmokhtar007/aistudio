@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>پیگیری سفارش | لپ تاپ خانه</title>
+<meta name="description" content="پیگیری لحظه‌ای وضعیت سفارش با کد رهگیری و شماره تماس در فروشگاه تخصصی لپ تاپ خانه.">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#12b76a">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2312b76a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16'/%3E%3C/svg%3E">
+<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
+<link href="/css/site.css" rel="stylesheet">
+<script>try{var t=localStorage.getItem('lk-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body class="advice-page-body">
+<svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true" style="display:none">
+  <symbol id="ic-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/></symbol>
+  <symbol id="ic-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="ic-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+  <symbol id="ic-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+</svg>
+
+<header class="advice-topbar">
+  <div class="container advice-topbar-inner">
+    <a href="/" class="advice-brand"><svg class="ui-ic" aria-hidden="true"><use href="#ic-laptop"/></svg><span class="js-site-name">لپ تاپ خانه</span></a>
+    <nav class="advice-nav" aria-label="ناوبری اصلی">
+      <a href="/">صفحه اصلی</a>
+      <a href="/category/gaming">گیمینگ</a>
+      <a href="/advice">مشاوره تخصصی</a>
+      <a href="/track" aria-current="page">پیگیری سفارش</a>
+    </nav>
+    <div class="advice-topbar-actions">
+      <button type="button" class="icon-btn" onclick="toggleTheme()" title="تم روشن / تیره" aria-label="تم روشن / تیره">
+        <svg class="ui-ic" id="themeIcon" aria-hidden="true"><use href="#ic-moon"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="container track-main">
+  <nav class="advice-crumb" aria-label="مسیر صفحه">
+    <a href="/">فروشگاه</a><span aria-hidden="true">/</span>
+    <span>پیگیری سفارش</span>
+  </nav>
+
+  <section class="track-shell">
+    <div class="track-head">
+      <h1>پیگیری وضعیت سفارش</h1>
+      <p>کد رهگیری (مثلاً LK-1001) و شماره تماسی که هنگام ثبت سفارش وارد کرده‌اید را بنویسید.</p>
+    </div>
+
+    <form id="trackForm" class="track-form">
+      <div class="track-field">
+        <label for="trackCode">کد رهگیری سفارش</label>
+        <input id="trackCode" type="text" placeholder="LK-1001" required style="direction:ltr;text-align:right">
+      </div>
+      <div class="track-field">
+        <label for="trackPhone">شماره تماس ثبت‌شده</label>
+        <input id="trackPhone" type="tel" placeholder="۰۹۱۲۳۴۵۶۷۸۹" required style="direction:ltr;text-align:right">
+      </div>
+      <button type="submit" class="btn primary track-submit" id="trackBtn">
+        <svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-search"/></svg>
+        <span>استعلام وضعیت</span>
+      </button>
+    </form>
+
+    <div id="trackError" class="track-error hidden" role="alert"></div>
+    <div id="trackResult" class="track-result hidden" aria-live="polite"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="container footer-grid">
+    <div><b class="footer-brand js-site-name">لپ تاپ خانه</b><p>مرجع تخصصی خرید لپ‌تاپ در ایران</p></div>
+    <div><b>دسته‌بندی‌ها</b><p><a href="/category/gaming">گیمینگ</a><br><a href="/category/engineering">مهندسی و طراحی</a><br><a href="/category/work">اداری و حرفه‌ای</a><br><a href="/category/student">دانشجویی</a></p></div>
+    <div><b>دسترسی سریع</b><p><a href="/">صفحه اصلی</a><br><a href="/advice">مشاوره تخصصی</a><br><a href="/track">پیگیری سفارش</a></p></div>
+  </div>
+  <p class="copy">© ۱۴۰۵ <span class="js-site-name">لپ تاپ خانه</span> — تمامی حقوق محفوظ است.</p>
+</footer>
+
+<script src="/js/track-page.js"></script>
+</body>
+</html>
