@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
   show_stats       INTEGER NOT NULL DEFAULT 1,
   show_sell_button INTEGER NOT NULL DEFAULT 1,
   show_hero_btn1          INTEGER NOT NULL DEFAULT 1,
+  show_in_stock_filter    INTEGER NOT NULL DEFAULT 0,
   seo_title               TEXT NOT NULL DEFAULT 'لپ تاپ خانه | فروشگاه تخصصی لپ‌تاپ',
   seo_description         TEXT NOT NULL DEFAULT 'فروشگاه تخصصی لپ‌تاپ خانه: بررسی، مقایسه و خرید لپ‌تاپ‌های گیمینگ، مهندسی، اداری، اولترابوک و دانشجویی با گارانتی معتبر و مشاوره تخصصی خرید.',
   seo_keywords            TEXT NOT NULL DEFAULT 'خرید لپ تاپ, فروشگاه لپ تاپ, لپ تاپ گیمینگ, لپ تاپ مهندسی, لپ تاپ دانشجویی',
@@ -164,6 +165,9 @@ CREATE TABLE IF NOT EXISTS site_settings (
 const settingsCols = db.prepare('PRAGMA table_info(site_settings)').all().map((c) => c.name);
 if (!settingsCols.includes('show_hero_btn1')) {
   db.exec('ALTER TABLE site_settings ADD COLUMN show_hero_btn1 INTEGER NOT NULL DEFAULT 1');
+}
+if (!settingsCols.includes('show_in_stock_filter')) {
+  db.exec('ALTER TABLE site_settings ADD COLUMN show_in_stock_filter INTEGER NOT NULL DEFAULT 0');
 }
 if (!settingsCols.includes('seo_title')) {
   db.exec("ALTER TABLE site_settings ADD COLUMN seo_title TEXT NOT NULL DEFAULT 'لپ تاپ خانه | فروشگاه تخصصی لپ‌تاپ'");

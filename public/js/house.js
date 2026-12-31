@@ -109,6 +109,8 @@ const stage=$('#houseStage'),cv=$('#houseView'),tip=$('#houseTip'),panel=$('#hou
 let sel=null,hov=null;
 const roomIcons={game:'gamepad',study:'cap',office:'briefcase',eng:'compass'};
 const ic=(name,cls='ui-ic ui-ic-sm')=>`<svg class="${cls}" aria-hidden="true"><use href="#ic-${name}"/></svg>`;
+window.houseRooms=rooms.map(r=>({k:r.k,t:r.t,cats:r.cats.slice(),icon:roomIcons[r.k]||'laptop'}));
+window.syncCategoryFilters?.();
 $('#houseNav').innerHTML=rooms.map((r,i)=>`<button type="button" data-i="${i}" aria-pressed="false">${ic(roomIcons[r.k]||'laptop')}<span>${r.t}</span></button>`).join('')+`<button type="button" data-quiz aria-pressed="false">${ic('help')}<span>نمی‌دانم کدام</span></button>`;
 
 const KEYS=['gaming','student','office','engineering'];

@@ -85,15 +85,46 @@ function applySettingsToPage() {
   if (sellBtn) sellBtn.style.display = s.showSellButton ? '' : 'none';
   document.getElementById('brandsSection').style.display = s.showBrands ? '' : 'none';
   document.getElementById('featuresSection').style.display = s.showFeatures ? '' : 'none';
+  const stockFilterBtn = document.getElementById('filterInStock');
+  if (stockFilterBtn) {
+    stockFilterBtn.style.display = s.showInStockFilter ? '' : 'none';
+    if (!s.showInStockFilter) stockFilterBtn.setAttribute('aria-pressed', 'false');
+  }
 
   let savedTheme = null;
   try { savedTheme = localStorage.getItem('lk-theme'); } catch (e) {}
   applyTheme(savedTheme || s.defaultTheme || 'light', false);
 }
 
+const DEFAULT_HOUSE_ROOMS = [
+  { k: 'game', t: 'گیمینگ', cats: ['gaming'], icon: 'gamepad' },
+  { k: 'study', t: 'دانشجویی', cats: ['student'], icon: 'cap' },
+  { k: 'office', t: 'اداری', cats: ['work', 'ultrabook'], icon: 'briefcase' },
+  { k: 'eng', t: 'مهندسی', cats: ['engineering'], icon: 'compass' }
+];
+function getHouseRooms() {
+  return Array.isArray(window.houseRooms) && window.houseRooms.length ? window.houseRooms : DEFAULT_HOUSE_ROOMS;
+}
+function normalizeCatFilter(c) {
+  if (!c || c === 'all') return 'all';
+  const rooms = getHouseRooms();
+  if (rooms.some((r) => r.k === c)) return c;
+  const owner = rooms.find((r) => r.cats.includes(c));
+  return owner ? owner.k : 'all';
+}
+function renderCategoryFilters() {
+  const el = document.getElementById('filters');
+  if (!el) return;
+  const rooms = getHouseRooms();
+  const activeKey = normalizeCatFilter(currentFilter);
+  el.innerHTML = `<button type="button" class="${activeKey === 'all' ? 'active' : ''}" data-filter="all">${svgIcon('grid', 'ui-ic')}همه</button>` +
+    rooms.map((r) => `<button type="button" class="${activeKey === r.k ? 'active' : ''}" data-filter="${esc(r.k)}">${svgIcon(r.icon || 'laptop', 'ui-ic')}${esc(r.t)}</button>`).join('');
+}
+window.syncCategoryFilters = renderCategoryFilters;
+
 function setCat(c) {
-  currentFilter = c;
-  document.querySelectorAll('#filters button').forEach((b) => b.classList.toggle('active', b.dataset.filter === c));
+  currentFilter = normalizeCatFilter(c);
+  document.querySelectorAll('#filters button').forEach((b) => b.classList.toggle('active', b.dataset.filter === currentFilter));
   render();
 }
 
@@ -147,7 +178,7 @@ function getAdvancedFilterState() {
     storageMin: Number(val('filterStorage')) || 0,
     maxWeight: Number(val('filterWeight')) || 0,
     maxPrice: Number(val('filterPrice')) || 0,
-    inStock: stockBtn ? stockBtn.getAttribute('aria-pressed') === 'true' : false
+    inStock: !!(settings && settings.showInStockFilter && stockBtn && stockBtn.getAttribute('aria-pressed') === 'true')
   };
 }
 
@@ -173,7 +204,10 @@ function render() {
   const f = getAdvancedFilterState();
 
   let list = products.filter((p) => {
-    if (currentFilter !== 'all' && p.category !== currentFilter) return false;
+    if (currentFilter !== 'all') {
+      const room = getHouseRooms().find((r) => r.k === currentFilter);
+      if (room ? !room.cats.includes(p.category) : p.category !== currentFilter) return false;
+    }
     if (f.brand !== 'all' && String(p.brand || '').toLowerCase() !== f.brand.toLowerCase()) return false;
     if (f.ramMin > 0 && Number(p.ram_gb || 0) < f.ramMin) return false;
     if (f.storageMin > 0 && Number(p.storage_gb || 0) < f.storageMin) return false;
@@ -194,8 +228,6 @@ function render() {
   if (sort === 'popular') list.sort((a, b) => b.rate - a.rate);
 
   const hasActiveFilter = currentFilter !== 'all' || q !== '' || f.brand !== 'all' || f.ramMin > 0 || f.gpu !== 'all' || f.storageMin > 0 || f.maxWeight > 0 || f.maxPrice > 0 || f.inStock;
-  const countEl = document.getElementById('matchCount');
-  if (countEl) countEl.innerText = `${fa(list.length)} مدل`;
   const clearBtn = document.getElementById('clearFiltersBtn');
   if (clearBtn) clearBtn.classList.toggle('hidden', !hasActiveFilter);
 
@@ -1267,7 +1299,7 @@ async function boot() {
       siteName: 'لپ تاپ خانه', heroBadge: '', heroTitleA: '', heroTitleB: '', heroTitleC: '',
       heroText: '', heroBtn1: 'مشاهده محصولات', heroBtn2: 'چرا ما؟', phone: '', email: '',
       primaryColor: '#12b76a', accentColor: '#2563eb', headerBg: '#ffffff', cardRadius: 22,
-      defaultTheme: 'light', showBrands: true, showFeatures: true, showStats: true, showSellButton: true, showHeroBtn1: true
+      defaultTheme: 'light', showBrands: true, showFeatures: true, showStats: true, showSellButton: true, showHeroBtn1: true, showInStockFilter: false
     };
     products = [];
   }
@@ -1278,9 +1310,10 @@ async function boot() {
   applySettingsToPage();
   loadCompare();
   populateBrandFilter();
+  renderCategoryFilters();
   initInteractions();
   const qCat = new URLSearchParams(location.search).get('cat');
-  if (qCat && ['all', 'gaming', 'work', 'engineering', 'ultrabook', 'student'].includes(qCat)) {
+  if (qCat && ['all', 'game', 'study', 'office', 'eng', 'gaming', 'work', 'engineering', 'ultrabook', 'student'].includes(qCat)) {
     setCat(qCat);
     if (location.hash === '#products') {
       setTimeout(() => document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' }), 150);

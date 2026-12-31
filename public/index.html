@@ -158,16 +158,20 @@
   </div>
   <div class="filters reveal" id="filters" role="tablist" aria-label="دسته‌بندی محصولات">
     <button type="button" class="active" data-filter="all"><svg class="ui-ic" aria-hidden="true"><use href="#ic-grid"/></svg>همه</button>
-    <button type="button" data-filter="gaming"><svg class="ui-ic" aria-hidden="true"><use href="#ic-gamepad"/></svg>گیمینگ</button>
-    <button type="button" data-filter="work"><svg class="ui-ic" aria-hidden="true"><use href="#ic-briefcase"/></svg>اداری و حرفه‌ای</button>
-    <button type="button" data-filter="engineering"><svg class="ui-ic" aria-hidden="true"><use href="#ic-compass"/></svg>مهندسی</button>
-    <button type="button" data-filter="ultrabook"><svg class="ui-ic" aria-hidden="true"><use href="#ic-feather"/></svg>اولترابوک</button>
-    <button type="button" data-filter="student"><svg class="ui-ic" aria-hidden="true"><use href="#ic-cap"/></svg>دانشجویی</button>
   </div>
   <div class="adv-filters reveal" id="advFilters" aria-label="فیلترهای پیشرفته مشخصات فنی">
     <div class="adv-filter-field">
       <label for="filterBrand">برند</label>
       <select id="filterBrand"><option value="all">همه برندها</option></select>
+    </div>
+    <div class="adv-filter-field">
+      <label for="filterPrice">سقف قیمت</label>
+      <select id="filterPrice">
+        <option value="0">همه</option>
+        <option value="40000000">تا ۴۰ میلیون</option>
+        <option value="65000000">تا ۶۵ میلیون</option>
+        <option value="85000000">تا ۸۵ میلیون</option>
+      </select>
     </div>
     <div class="adv-filter-field">
       <label for="filterRam">حافظه رم</label>
@@ -203,21 +207,11 @@
         <option value="2">تا ۲ کیلوگرم</option>
       </select>
     </div>
-    <div class="adv-filter-field">
-      <label for="filterPrice">سقف قیمت</label>
-      <select id="filterPrice">
-        <option value="0">همه</option>
-        <option value="40000000">تا ۴۰ میلیون</option>
-        <option value="65000000">تا ۶۵ میلیون</option>
-        <option value="85000000">تا ۸۵ میلیون</option>
-      </select>
-    </div>
     <div class="adv-filter-actions">
-      <button type="button" class="adv-stock-btn" id="filterInStock" aria-pressed="false">
+      <button type="button" class="adv-stock-btn" id="filterInStock" aria-pressed="false" style="display:none">
         <svg class="ui-ic ui-ic-xs" aria-hidden="true"><use href="#ic-check"/></svg>
         <span>فقط موجود</span>
       </button>
-      <span class="adv-match-count" id="matchCount"></span>
       <button type="button" class="adv-clear-btn hidden" id="clearFiltersBtn">
         <svg class="ui-ic ui-ic-xs" aria-hidden="true"><use href="#ic-rotate"/></svg>
         <span>پاک‌کردن</span>

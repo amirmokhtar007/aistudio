@@ -662,6 +662,7 @@ async function loadCustomizationToForm() {
   document.getElementById('cust_showStats').checked = s.showStats;
   document.getElementById('cust_showSellButton').checked = s.showSellButton;
   document.getElementById('cust_showFeatures').checked = s.showFeatures;
+  document.getElementById('cust_showInStockFilter').checked = !!s.showInStockFilter;
   updatePreview();
 }
 
@@ -733,7 +734,8 @@ async function saveCustomization() {
     showHeroBtn1: document.getElementById('cust_showHeroBtn1').checked,
     showStats: document.getElementById('cust_showStats').checked,
     showSellButton: document.getElementById('cust_showSellButton').checked,
-    showFeatures: document.getElementById('cust_showFeatures').checked
+    showFeatures: document.getElementById('cust_showFeatures').checked,
+    showInStockFilter: document.getElementById('cust_showInStockFilter').checked
   };
   try {
     currentSettings = await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
