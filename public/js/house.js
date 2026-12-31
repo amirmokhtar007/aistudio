@@ -181,18 +181,22 @@ function show(i){
   later(()=>reveal(i),1650);
 }
 /* every category has its own address, so the browser's back button returns to the house */
-const fromHash=()=>{const h=location.hash.slice(1),n=KEYS.indexOf(h);return n>=0?n:h==='advice'?'quiz':null};
+const fromHash=()=>{const h=location.hash.slice(1),n=KEYS.indexOf(h);return n>=0?n:null};
 function open(i){
+  if(i==='quiz'){
+    window.location.href='/advice';
+    return;
+  }
   if(i===null){
     if(pushed){pushed=false;history.back();return}
     try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
     return show(null);
   }
-  const h='#'+(i==='quiz'?'advice':KEYS[i]);
+  const h='#'+KEYS[i];
   try{if(shown===null){history.pushState(null,'',h);pushed=true}else history.replaceState(null,'',h)}catch(e){}
   show(i);
 }
-addEventListener('popstate',()=>{if(location.hash.startsWith('#product-'))return;const i=fromHash();if(i===null)pushed=false;show(i)});
+addEventListener('popstate',()=>{if(location.hash.startsWith('#product-'))return;if(location.hash==='#advice'){window.location.href='/advice';return}const i=fromHash();if(i===null)pushed=false;show(i)});
 function onClick(e){
   const b=e.target.closest('[data-i]');if(b)return open(+b.dataset.i);
   if(e.target.closest('[data-quiz]'))return open('quiz');
