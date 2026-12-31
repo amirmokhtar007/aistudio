@@ -58,7 +58,26 @@ function normalizePhone(v) {
     .replace(/^(?=9\d{9}$)/, '0');
 }
 
-function takeStock(productId, quantity) {
+function formatVariantLabel(v) {
+  if (v && v.label && String(v.label).trim()) return String(v.label).trim();
+  const parts = [];
+  if (Number(v?.ram_gb) > 0) parts.push(`${Number(v.ram_gb)}GB RAM`);
+  if (Number(v?.storage_gb) > 0) {
+    const s = Number(v.storage_gb);
+    parts.push(s >= 1024 && s % 1024 === 0 ? `${s / 1024}TB SSD` : `${s}GB SSD`);
+  }
+  return parts.join(' / ') || 'کانفیگ پایه';
+}
+
+function takeStock(productId, quantity, variantId = null) {
+  if (variantId) {
+    const rv = db.prepare('UPDATE product_variants SET stock = stock - ? WHERE id = ? AND product_id = ? AND stock >= ?').run(quantity, variantId, productId, quantity);
+    if (!rv.changes) {
+      const p = db.prepare('SELECT name FROM products WHERE id = ?').get(productId);
+      throw new Error(`موجودی «${p ? p.name : 'محصول'}» برای کانفیگ انتخاب‌شده کافی نیست.`);
+    }
+    return;
+  }
   const r = db.prepare('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?').run(quantity, productId, quantity);
   if (!r.changes) {
     const p = db.prepare('SELECT name FROM products WHERE id = ?').get(productId);
@@ -97,14 +116,22 @@ router.post('/', orderLimiter, (req, res) => {
   const wanted = new Map();
   for (const item of items) {
     const id = Number(item?.productId);
+    const variantId = item?.variantId ? Number(item.variantId) : null;
     const quantity = Number(item?.quantity);
-    if (!Number.isInteger(id) || id < 1 || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY_PER_ITEM) {
+    if (
+      !Number.isInteger(id) || id < 1 ||
+      (variantId !== null && (!Number.isInteger(variantId) || variantId < 1)) ||
+      !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY_PER_ITEM
+    ) {
       return res.status(400).json({ error: 'تعداد یا محصول نامعتبر است.' });
     }
-    wanted.set(id, (wanted.get(id) || 0) + quantity);
-  }
-  for (const quantity of wanted.values()) {
-    if (quantity > MAX_QTY_PER_ITEM) return res.status(400).json({ error: 'تعداد یا محصول نامعتبر است.' });
+    const key = `${id}:${variantId || 0}`;
+    const prev = wanted.get(key) || { id, variantId, quantity: 0 };
+    prev.quantity += quantity;
+    if (prev.quantity > MAX_QTY_PER_ITEM) {
+      return res.status(400).json({ error: 'تعداد یا محصول نامعتبر است.' });
+    }
+    wanted.set(key, prev);
   }
 
   const createOrder = db.transaction(() => {
@@ -116,20 +143,30 @@ router.post('/', orderLimiter, (req, res) => {
 
     let total = 0;
     const resolved = [];
-    for (const [id, quantity] of wanted) {
+    for (const { id, variantId, quantity } of wanted.values()) {
       const product = db.prepare("SELECT * FROM products WHERE id = ? AND status = 'on'").get(id);
       if (!product) throw new Error('یکی از محصولات سبد دیگر در دسترس نیست.');
-      takeStock(id, quantity);
-      total += product.price * quantity;
-      resolved.push({ id, quantity, price: product.price });
+      let unitPrice = Number(product.price || 0);
+      let variantLabel = '';
+      let usedVariantId = null;
+      if (variantId) {
+        const variant = db.prepare('SELECT * FROM product_variants WHERE id = ? AND product_id = ?').get(variantId, id);
+        if (!variant) throw new Error('کانفیگ انتخاب‌شده برای یکی از محصولات معتبر نیست.');
+        unitPrice = Math.max(0, Number(product.price || 0) + Number(variant.price_delta || 0));
+        variantLabel = formatVariantLabel(variant);
+        usedVariantId = variant.id;
+      }
+      takeStock(id, quantity, usedVariantId);
+      total += unitPrice * quantity;
+      resolved.push({ id, variantId: usedVariantId, variantLabel, quantity, price: unitPrice });
     }
 
     const orderId = db.prepare(
       'INSERT INTO orders (order_number, customer_id, customer_name, total_amount, status, stock_deducted, address, postal_code, note) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)'
     ).run(nextOrderNumber(), customerId, name, total, STATUSES[0], address, postalCode, note).lastInsertRowid;
 
-    const insertItem = db.prepare('INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES (?, ?, ?, ?)');
-    for (const it of resolved) insertItem.run(orderId, it.id, it.quantity, it.price);
+    const insertItem = db.prepare('INSERT INTO order_items (order_id, product_id, variant_id, variant_label, quantity, unit_price) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const it of resolved) insertItem.run(orderId, it.id, it.variantId, it.variantLabel, it.quantity, it.price);
     return orderId;
   });
 
@@ -139,7 +176,7 @@ router.post('/', orderLimiter, (req, res) => {
   } catch (err) {
     // فقط پیام‌های کنترل‌شده‌ی خودمان به کاربر برمی‌گردد؛ خطای داخلی دیتابیس لو نمی‌رود
     const msg = String(err && err.message);
-    const known = msg.startsWith('موجودی «') || msg === 'یکی از محصولات سبد دیگر در دسترس نیست.';
+    const known = msg.startsWith('موجودی «') || msg === 'یکی از محصولات سبد دیگر در دسترس نیست.' || msg.includes('کانفیگ انتخاب‌شده');
     if (!known) console.error('خطای ثبت سفارش:', err && (err.stack || msg));
     res.status(400).json({ error: known ? msg : 'ثبت سفارش ناموفق بود.' });
   }
@@ -166,7 +203,7 @@ router.post('/track', trackLimiter, (req, res) => {
   }
 
   const items = db.prepare(`
-    SELECT oi.quantity, oi.unit_price, p.name AS product_name, p.id AS product_id
+    SELECT oi.quantity, oi.unit_price, oi.variant_id, oi.variant_label, p.name AS product_name, p.id AS product_id
     FROM order_items oi JOIN products p ON p.id = oi.product_id
     WHERE oi.order_id = ?
   `).all(order.id);
@@ -210,7 +247,7 @@ router.get('/', requireAuth, (req, res) => {
 
   const orders = db.prepare(sql).all(...params);
   const itemsStmt = db.prepare(`
-    SELECT oi.quantity, oi.unit_price, p.name AS product_name
+    SELECT oi.quantity, oi.unit_price, oi.variant_id, oi.variant_label, p.name AS product_name
     FROM order_items oi JOIN products p ON p.id = oi.product_id
     WHERE oi.order_id = ?
   `);
@@ -231,13 +268,17 @@ router.patch('/:id/status', requireAuth, (req, res) => {
   // لغو سفارش کالا را به انبار برمی‌گرداند و خارج کردن از لغو دوباره کم می‌کند
   const update = db.transaction(() => {
     let deducted = order.stock_deducted;
-    const items = db.prepare('SELECT product_id, quantity FROM order_items WHERE order_id = ?').all(order.id);
+    const items = db.prepare('SELECT product_id, variant_id, quantity FROM order_items WHERE order_id = ?').all(order.id);
     if (status === CANCELLED && deducted) {
-      const back = db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?');
-      items.forEach((it) => back.run(it.quantity, it.product_id));
+      const backProd = db.prepare('UPDATE products SET stock = stock + ? WHERE id = ?');
+      const backVar = db.prepare('UPDATE product_variants SET stock = stock + ? WHERE id = ? AND product_id = ?');
+      items.forEach((it) => {
+        if (it.variant_id) backVar.run(it.quantity, it.variant_id, it.product_id);
+        else backProd.run(it.quantity, it.product_id);
+      });
       deducted = 0;
     } else if (status !== CANCELLED && order.status === CANCELLED) {
-      items.forEach((it) => takeStock(it.product_id, it.quantity));
+      items.forEach((it) => takeStock(it.product_id, it.quantity, it.variant_id || null));
       deducted = 1;
     }
     db.prepare('UPDATE orders SET status = ?, stock_deducted = ? WHERE id = ?').run(status, deducted, order.id);

@@ -33,7 +33,10 @@
 
     const itemsHtml = (o.items || []).map((it) => `
       <div class="track-item">
-        <a href="/product/${it.product_id}">${esc(it.product_name)}</a>
+        <div>
+          <a href="/product/${it.product_id}">${esc(it.product_name)}</a>
+          ${it.variant_label ? `<small class="track-variant">${esc(it.variant_label)}</small>` : ''}
+        </div>
         <span>${fa(it.quantity)} عدد × ${fa(it.unit_price)} تومان</span>
       </div>`).join('');
 

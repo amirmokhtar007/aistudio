@@ -300,3 +300,230 @@ input[type=range]{width:100%;accent-color:var(--blue)}
 [data-theme="dark"] .serp-title{color:#8ab4f8}
 .serp-desc{font-size:13px;color:#4d5156;line-height:1.65;word-break:break-word}
 [data-theme="dark"] .serp-desc{color:#cbd5e1}
+
+/* شبیه‌ساز زنده اقساط در پنل ادمین */
+.inst-sim-box{
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+  padding:18px;
+  border-radius:14px;
+  background:var(--panel);
+  border:1px solid var(--border);
+}
+.inst-sim-ctrl{display:flex;flex-direction:column;gap:8px}
+.inst-sim-lbl{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
+.inst-sim-lbl b{color:var(--text);font-size:14px;font-variant-numeric:tabular-nums}
+.inst-sim-months{display:flex;flex-wrap:wrap;gap:8px}
+.inst-sim-months button{
+  height:36px;
+  padding:0 13px;
+  border-radius:9px;
+  border:1px solid var(--border);
+  background:var(--panel2);
+  color:var(--text);
+  font-size:12.5px;
+  font-weight:700;
+  cursor:pointer;
+  transition:border-color .16s var(--ease),background-color .16s var(--ease),color .16s var(--ease);
+}
+.inst-sim-months button:hover{border-color:var(--blue);color:var(--blue)}
+.inst-sim-months button.active{background:var(--blue);border-color:var(--blue);color:#fff}
+.inst-sim-result{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  padding:14px 16px;
+  border-radius:12px;
+  background:rgba(18,183,106,.1);
+  border:1px solid rgba(18,183,106,.28);
+}
+.inst-sim-result .lbl{font-size:12px;font-weight:700;color:var(--muted)}
+.inst-sim-result strong{font-size:22px;font-weight:900;color:#10b981;font-variant-numeric:tabular-nums}
+.inst-sim-list{display:flex;flex-direction:column;gap:0;margin:0}
+.inst-sim-list div{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:9px 0;
+  border-bottom:1px solid var(--border);
+  font-size:13px;
+}
+.inst-sim-list div:last-child{border-bottom:0;font-weight:800}
+.inst-sim-list dt{color:var(--muted)}
+.inst-sim-list dd{margin:0;color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+.inst-sim-note{font-size:12px;color:var(--muted);line-height:1.7;margin:0}
+
+/* ویرایشگر کانفیگ‌های رم و SSD در مودال محصول */
+.variant-editor{
+  margin-top:16px;
+  padding:14px;
+  border-radius:12px;
+  background:var(--panel);
+  border:1px solid var(--border);
+}
+.variant-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:12px;
+  margin-bottom:12px;
+  flex-wrap:wrap;
+}
+.variant-head strong{display:block;font-size:13.5px}
+.variant-head small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.variant-rows{display:flex;flex-direction:column;gap:10px}
+.variant-empty{font-size:12px;color:var(--muted);padding:8px 2px;margin:0}
+.variant-row{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+  padding:10px;
+  border-radius:10px;
+  background:var(--panel2);
+  border:1px solid var(--border);
+}
+.v-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.v-field span{font-size:11px;font-weight:700;color:var(--muted)}
+.v-field input{
+  width:100%;
+  background:var(--input);
+  border:1px solid var(--border);
+  color:var(--text);
+  border-radius:8px;
+  padding:7px 9px;
+  font-size:12.5px;
+  font-variant-numeric:tabular-nums;
+}
+.v-field input:focus{border-color:var(--blue);outline:none}
+.v-label{grid-column:1 / 3}
+.v-actions{
+  grid-column:3 / 5;
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:8px;
+}
+.v-default{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  font-size:12px;
+  font-weight:700;
+  color:var(--muted);
+  cursor:pointer;
+  padding-bottom:6px;
+}
+.v-default input{accent-color:var(--blue)}
+.v-del{height:32px;padding:0 9px}
+@media(max-width:640px){
+  .variant-row{grid-template-columns:1fr 1fr}
+  .v-label,.v-actions{grid-column:1 / -1}
+}
+
+/* مدیریت پرسش و پاسخ فنی در پنل ادمین */
+.qa-admin-list{display:flex;flex-direction:column;gap:12px}
+.qa-admin-card{
+  padding:14px 16px;
+  border-radius:12px;
+  background:var(--panel);
+  border:1px solid var(--border);
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.qa-admin-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.qa-admin-head b{font-size:14px;display:block}
+.qa-admin-author{font-size:12px;color:var(--muted)}
+.qa-admin-q{font-size:13.5px;line-height:1.7;color:var(--text);margin:0}
+.qa-admin-ans{
+  width:100%;
+  background:var(--input);
+  border:1px solid var(--border);
+  color:var(--text);
+  border-radius:10px;
+  padding:9px 12px;
+  font-size:13px;
+  line-height:1.65;
+  resize:vertical;
+}
+.qa-admin-ans:focus{border-color:var(--blue);outline:none}
+.qa-admin-actions{display:flex;flex-wrap:wrap;gap:8px}
+.qa-save-approve{border-color:rgba(16,185,129,.45);color:#10b981}
+.qa-save-approve:hover{background:rgba(16,185,129,.12);border-color:#10b981;color:#10b981}
+
+/* گالری چندتصویری و بررسی کوتاه در مودال محصول */
+.gallery-editor,.review-editor{
+  margin-top:16px;
+  padding-top:16px;
+  border-top:1px solid var(--border);
+}
+.gallery-upload-btn{cursor:pointer}
+.gallery-admin-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(160px,1fr));
+  gap:10px;
+}
+.gallery-admin-card{
+  padding:8px;
+  border-radius:10px;
+  background:var(--panel2);
+  border:1px solid var(--border);
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+}
+.gallery-admin-thumb{
+  aspect-ratio:4/3;
+  border-radius:8px;
+  overflow:hidden;
+  background:var(--input);
+  border:1px solid var(--border);
+}
+.gallery-admin-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.gallery-admin-card input{
+  width:100%;
+  background:var(--input);
+  border:1px solid var(--border);
+  color:var(--text);
+  border-radius:7px;
+  padding:6px 8px;
+  font-size:12px;
+}
+.gallery-admin-card input:focus{border-color:var(--blue);outline:none}
+.gallery-admin-acts{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+}
+.gallery-admin-acts .act-btn{height:30px;padding:0 9px;justify-content:center}
+.gallery-admin-acts .act-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* انتخاب محصولات متصل به مقاله راهنمای خرید */
+.art-prod-checks{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+  gap:8px;
+}
+.art-prod-check{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:9px 11px;
+  border-radius:10px;
+  border:1px solid var(--border);
+  background:var(--panel2);
+  cursor:pointer;
+}
+.art-prod-check:hover{border-color:var(--blue)}
+.art-prod-check input{accent-color:var(--blue);flex-shrink:0}
+.art-prod-check b{display:block;font-size:12.5px}
+.art-prod-check small{display:block;font-size:11px;color:var(--muted)}
+

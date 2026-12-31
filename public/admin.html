@@ -68,8 +68,11 @@
     <button type="button" class="nav-item" data-page="productsPage" onclick="goPage('productsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-bag"/></svg><span>محصولات</span><span class="badge" id="sideProdCount">۰</span></button>
     <button type="button" class="nav-item" data-page="ordersPage" onclick="goPage('ordersPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-box"/></svg><span>سفارش‌ها</span></button>
     <button type="button" class="nav-item" data-page="reviewsPage" onclick="goPage('reviewsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-star"/></svg><span>نظرات</span><span class="badge" id="sideReviewBadge" style="display:none">۰</span></button>
+    <button type="button" class="nav-item" data-page="questionsPage" onclick="goPage('questionsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-info"/></svg><span>پرسش و پاسخ</span><span class="badge" id="sideQuestionBadge" style="display:none">۰</span></button>
+    <button type="button" class="nav-item" data-page="articlesPage" onclick="goPage('articlesPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-type"/></svg><span>راهنمای خرید</span></button>
     <button type="button" class="nav-item" data-page="customersPage" onclick="goPage('customersPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-users"/></svg><span>مشتریان</span></button>
     <button type="button" class="nav-item" data-page="customizePage" onclick="goPage('customizePage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-palette"/></svg><span>ظاهر و متن سایت</span></button>
+    <button type="button" class="nav-item" data-page="installmentPage" onclick="goPage('installmentPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-wallet"/></svg><span>اقساط و سود</span></button>
     <button type="button" class="nav-item" data-page="seoPage" onclick="goPage('seoPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-search"/></svg><span>تنظیمات سئو</span></button>
     <button type="button" class="nav-item" data-page="settingsPage" onclick="goPage('settingsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-settings"/></svg><span>تنظیمات فروشگاه</span></button>
     <a class="nav-item" href="index.html"><svg class="ui-ic" aria-hidden="true"><use href="#ic-globe"/></svg><span>مشاهده سایت</span></a>
@@ -141,6 +144,42 @@
           </select>
         </div>
         <div class="table-wrap"><table><thead><tr><th>محصول</th><th>نویسنده</th><th>امتیاز</th><th>متن نظر</th><th>تاریخ</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="reviewsTable"></tbody></table></div>
+      </div>
+    </section>
+
+    <section id="questionsPage" class="page">
+      <div class="panel">
+        <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-info"/></svg>مدیریت پرسش و پاسخ فنی</h3><span id="questionCountTxt" style="color:var(--muted);font-size:13px"></span></div>
+        <div class="toolbar">
+          <select id="questionStatusFilter" onchange="refreshQuestions()">
+            <option value="all">همه پرسش‌ها</option>
+            <option value="pending">در انتظار پاسخ/تایید</option>
+            <option value="approved">تایید شده</option>
+            <option value="rejected">رد شده</option>
+          </select>
+        </div>
+        <div id="questionsList" class="qa-admin-list"></div>
+      </div>
+    </section>
+
+    <section id="articlesPage" class="page">
+      <div class="panel">
+        <div class="panel-head">
+          <h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-type"/></svg>راهنمای خرید و مقالات مقایسه‌ای</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-ghost" href="/blog" target="_blank" rel="noopener">مشاهده وبلاگ</a>
+            <button type="button" class="btn btn-primary btn-auto" onclick="openArticleModal()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-plus"/></svg><span>مقاله جدید</span></button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <span id="articleCountTxt" style="color:var(--muted);font-size:13px"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>عنوان مقاله</th><th>موضوع</th><th>محصولات متصل</th><th>زمان مطالعه</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody id="articlesTable"></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -295,6 +334,102 @@
       </div>
     </section>
 
+    <section id="installmentPage" class="page">
+      <div class="custom-grid">
+        <div class="panel">
+          <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-wallet"/></svg>تنظیمات فرمول و درصد سود اقساط</h3></div>
+          <form id="installmentForm" onsubmit="return false">
+            <div class="switch-row" style="padding-top:0">
+              <div><b>فعال‌بودن ماشین حساب اقساط</b><br><small style="color:var(--muted)">نمایش ماشین حساب پیش‌پرداخت و قسط ماهانه در صفحه محصولات</small></div>
+              <label class="switch"><input type="checkbox" id="inst_enabled"><span class="slider"></span></label>
+            </div>
+            <div class="form-grid" style="margin-top:16px">
+              <div class="field" style="grid-column:1/-1">
+                <label for="inst_formula">فرمول محاسبه سود</label>
+                <select id="inst_formula">
+                  <option value="flat">سود ساده ماهانه (رایج در فروش اقساطی ایران)</option>
+                  <option value="compound">اقساط مساوی بانکی (کاهنده / PMT)</option>
+                </select>
+                <small id="instFormulaHint" style="display:block;color:var(--muted);font-size:12px;margin-top:6px;line-height:1.7"></small>
+              </div>
+              <div class="field">
+                <label for="inst_monthlyRate">درصد سود ماهانه (٪)</label>
+                <input id="inst_monthlyRate" type="number" step="0.1" min="0" max="25" dir="ltr" placeholder="2.5">
+              </div>
+              <div class="field">
+                <label for="inst_feePct">کارمزد ثابت اولیه (٪ از تسهیلات)</label>
+                <input id="inst_feePct" type="number" step="0.1" min="0" max="25" dir="ltr" placeholder="0">
+              </div>
+              <div class="field">
+                <label for="inst_minDown">حداقل پیش‌پرداخت (٪)</label>
+                <input id="inst_minDown" type="number" step="1" min="0" max="90" dir="ltr" placeholder="20">
+              </div>
+              <div class="field">
+                <label for="inst_maxDown">حداکثر پیش‌پرداخت (٪)</label>
+                <input id="inst_maxDown" type="number" step="1" min="5" max="95" dir="ltr" placeholder="80">
+              </div>
+              <div class="field">
+                <label for="inst_defaultDown">پیش‌فرض پیش‌پرداخت (٪)</label>
+                <input id="inst_defaultDown" type="number" step="1" min="0" max="95" dir="ltr" placeholder="30">
+              </div>
+              <div class="field">
+                <label for="inst_rounding">گردکردن قسط ماهانه</label>
+                <select id="inst_rounding">
+                  <option value="1">دقیق (۱ تومان)</option>
+                  <option value="1000">۱,۰۰۰ تومان</option>
+                  <option value="10000">۱۰,۰۰۰ تومان</option>
+                  <option value="50000">۵۰,۰۰۰ تومان</option>
+                  <option value="100000">۱۰۰,۰۰۰ تومان</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="inst_monthsList">دوره‌های اقساط (ماه، با ویرگول)</label>
+                <input id="inst_monthsList" type="text" dir="ltr" placeholder="6,12,18,24">
+              </div>
+              <div class="field">
+                <label for="inst_minPrice">حداقل قیمت مشمول اقساط (تومان)</label>
+                <input id="inst_minPrice" type="number" step="500000" min="0" dir="ltr" placeholder="0">
+              </div>
+              <div class="field" style="grid-column:1/-1">
+                <label for="inst_note">توضیح کوتاه زیر ماشین حساب</label>
+                <textarea id="inst_note" rows="2" maxlength="240" placeholder="مبالغ محاسبه‌شده تقریبی است؛ برای نهایی‌کردن خرید اقساطی با پشتیبانی تماس بگیرید."></textarea>
+              </div>
+            </div>
+            <div class="custom-actions">
+              <button class="btn btn-primary btn-auto" type="button" onclick="saveInstallmentSettings()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>ذخیره تنظیمات اقساط</span></button>
+              <button class="btn btn-ghost" type="button" onclick="loadInstallmentToForm()">بازنشانی به مقدار ذخیره‌شده</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-chart"/></svg>شبیه‌ساز زنده</h3></div>
+          <div class="field" style="margin-bottom:14px">
+            <label for="inst_testPrice">قیمت نمونه برای آزمایش فرمول (تومان)</label>
+            <input id="inst_testPrice" type="number" step="1000000" min="1000000" value="50000000" dir="ltr">
+          </div>
+          <div class="inst-sim-box">
+            <div class="inst-sim-ctrl">
+              <div class="inst-sim-lbl"><span>درصد پیش‌پرداخت</span><b id="instSimDownPct">۳۰٪</b></div>
+              <input id="instSimSlider" type="range" min="20" max="80" step="5" value="30">
+            </div>
+            <div id="instSimMonths" class="inst-sim-months"></div>
+            <div class="inst-sim-result">
+              <span class="lbl">قسط ماهانه تخمینی</span>
+              <strong id="instSimMonthly">۰ تومان</strong>
+            </div>
+            <dl class="inst-sim-list">
+              <div><dt>مبلغ پیش‌پرداخت</dt><dd id="instSimDownVal">۰ تومان</dd></div>
+              <div><dt>مبلغ تسهیلات</dt><dd id="instSimPrincipal">۰ تومان</dd></div>
+              <div><dt>سود و کارمزد کل</dt><dd id="instSimProfit">۰ تومان</dd></div>
+              <div><dt>جمع کل پرداختی</dt><dd id="instSimTotal">۰ تومان</dd></div>
+            </dl>
+            <p class="inst-sim-note" id="instSimNotePreview"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="settingsPage" class="page">
       <div class="settings-grid">
         <div class="panel">
@@ -361,7 +496,73 @@
       <div class="field" style="grid-column:1/-1"><label>خلاصه مشخصات (اختیاری — در صورت خالی‌بودن خودکار ساخته می‌شود)</label><input id="fSpecs" maxlength="1000"></div>
       <div class="field" style="grid-column:1/-1"><label>توضیحات</label><textarea id="fDesc" rows="2"></textarea></div>
     </div>
+    <div class="variant-editor" aria-label="کانفیگ‌های رم و حافظه SSD">
+      <div class="variant-head">
+        <div>
+          <strong>کانفیگ‌های رم و حافظه SSD</strong>
+          <small>اختیاری — اختلاف قیمت نسبت به قیمت پایه محصول محاسبه می‌شود.</small>
+        </div>
+        <button type="button" class="act-btn" id="addVariantBtn"><svg class="ui-ic ui-ic-xs" aria-hidden="true"><use href="#ic-plus"/></svg><span>افزودن کانفیگ</span></button>
+      </div>
+      <div id="variantRows" class="variant-rows"></div>
+    </div>
+    <div class="gallery-editor" aria-label="گالری چندتصویری محصول">
+      <div class="variant-head">
+        <div>
+          <strong>گالری تصاویر زوایای مختلف (کیبورد، پورت‌ها، ضخامت، آداپتور)</strong>
+          <small>حداکثر ۸ تصویر اضافی — کنار تصویر اصلی در صفحه محصول و بزرگ‌نمایی نمایش داده می‌شود.</small>
+        </div>
+        <label class="act-btn gallery-upload-btn" for="fGalleryFiles">
+          <svg class="ui-ic ui-ic-xs" aria-hidden="true"><use href="#ic-plus"/></svg>
+          <span>افزودن تصویر</span>
+        </label>
+        <input id="fGalleryFiles" type="file" accept="image/jpeg,image/png,image/webp" multiple style="display:none">
+      </div>
+      <div id="galleryList" class="gallery-admin-grid"></div>
+    </div>
+    <div class="review-editor" aria-label="بررسی کوتاه تخصصی و ویدیو">
+      <div class="variant-head">
+        <div>
+          <strong>بررسی کوتاه، نقاط قوت/ضعف و ویدیو</strong>
+          <small>خلاصه تخصصی برای کمک به تصمیم سریع خریدار در صفحه محصول.</small>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field" style="grid-column:1/-1"><label for="fReviewSummary">خلاصه بررسی کوتاه</label><textarea id="fReviewSummary" rows="2" maxlength="1200" placeholder="جمع‌بندی دو سطری درباره کیفیت ساخت، نمایشگر، شارژدهی و کاربری این مدل…"></textarea></div>
+        <div class="field"><label for="fPros">نقاط قوت (هر مورد در یک خط)</label><textarea id="fPros" rows="3" maxlength="1200" placeholder="نمایشگر باکیفیت و روشنایی بالا&#10;خنک‌کننده کم‌صدا در بار سنگین"></textarea></div>
+        <div class="field"><label for="fCons">نقاط ضعف (هر مورد در یک خط)</label><textarea id="fCons" rows="3" maxlength="1200" placeholder="نبود درگاه کارت‌خوان&#10;وزن آداپتور نسبتاً زیاد"></textarea></div>
+        <div class="field" style="grid-column:1/-1"><label for="fVideoUrl">لینک ویدیوی بررسی (اختیاری — MP4/WebM مستقیم یا لینک آپارات/یوتیوب)</label><input id="fVideoUrl" type="url" maxlength="500" placeholder="https://..." style="direction:ltr;text-align:left"></div>
+      </div>
+    </div>
     <div class="modal-actions"><button class="btn btn-primary" type="submit"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>ذخیره محصول</span></button><button class="btn btn-ghost" type="button" onclick="closeModal()">انصراف</button></div>
+  </form>
+</div>
+<div class="modal-bg" id="articleModal">
+  <form class="modal" id="articleForm">
+    <h3 id="artModalTitle">افزودن مقاله راهنمای خرید</h3>
+    <input type="hidden" id="aId">
+    <div class="form-grid">
+      <div class="field" style="grid-column:1/-1"><label for="aTitle">عنوان مقاله *</label><input id="aTitle" required maxlength="160" placeholder="مثلاً بهترین لپ‌تاپ دانشجویی تا ۴۰ میلیون تومان"></div>
+      <div class="field"><label for="aSlug">نامک انگلیسی URL (اختیاری)</label><input id="aSlug" maxlength="100" dir="ltr" placeholder="best-student-laptop"></div>
+      <div class="field"><label for="aCat">موضوع</label><select id="aCat"><option value="guide">راهنمای خرید</option><option value="comparison">مقایسه تخصصی</option><option value="student">دانشجویی</option><option value="gaming">گیمینگ</option><option value="engineering">مهندسی و برنامه‌نویسی</option><option value="work">اداری و اولترابوک</option></select></div>
+      <div class="field"><label for="aStatus">وضعیت انتشار</label><select id="aStatus"><option value="published">منتشرشده</option><option value="draft">پیش‌نویس</option></select></div>
+      <div class="field"><label for="aAuthor">نویسنده</label><input id="aAuthor" maxlength="60" placeholder="تحریریه لپ تاپ خانه"></div>
+      <div class="field"><label for="aReadTime">زمان مطالعه (دقیقه)</label><input id="aReadTime" type="number" min="1" max="60" placeholder="5"></div>
+      <div class="field"><label for="aCoverPreset">تصویر کاور پیشنهادی</label><select id="aCoverPreset"><option value="">انتخاب کنید…</option><option value="/images/rooms/student-day.webp">اتاق دانشجویی</option><option value="/images/rooms/gaming-day.webp">اتاق گیمینگ</option><option value="/images/rooms/eng-day.webp">اتاق مهندسی</option><option value="/images/rooms/office-day.webp">اتاق اداری</option></select></div>
+      <div class="field" style="grid-column:1/-1"><label for="aCoverUrl">آدرس تصویر کاور (یا آپلود فایل)</label><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="aCoverUrl" maxlength="500" dir="ltr" placeholder="/images/rooms/student-day.webp" style="flex:1;min-width:220px"><label class="act-btn gallery-upload-btn" for="aCoverFile">آپلود عکس</label><input id="aCoverFile" type="file" accept="image/jpeg,image/png,image/webp" style="display:none"></div></div>
+      <div class="field" style="grid-column:1/-1"><label for="aExcerpt">چکیده کوتاه (برای کارت مقاله و توضیحات گوگل)</label><textarea id="aExcerpt" rows="2" maxlength="400"></textarea></div>
+      <div class="field" style="grid-column:1/-1"><label for="aContent">متن مقاله * <small style="color:var(--muted);font-weight:500">(تیتر فرعی با ## و لیست با - در ابتدای خط)</small></label><textarea id="aContent" rows="8" required maxlength="20000"></textarea></div>
+    </div>
+    <div class="variant-editor" aria-label="اتصال به محصولات فروشگاه">
+      <div class="variant-head">
+        <div>
+          <strong>محصولات معرفی‌شده در این مقاله</strong>
+          <small>کارت زنده و جدول مقایسه سریع این محصولات در پایین مقاله نمایش داده می‌شود.</small>
+        </div>
+      </div>
+      <div id="artProductChecks" class="art-prod-checks"></div>
+    </div>
+    <div class="modal-actions"><button class="btn btn-primary" type="submit"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>ذخیره مقاله</span></button><button class="btn btn-ghost" type="button" onclick="closeArticleModal()">انصراف</button></div>
   </form>
 </div>
 <div id="toast"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>انجام شد</span></div>

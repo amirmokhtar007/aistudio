@@ -76,6 +76,50 @@ function cleanGoogleVerification(value, fallback) {
   return { ok: true, value: s };
 }
 
+const FORMULAS_ALLOWED = ['flat', 'compound'];
+const ROUNDING_ALLOWED = [1, 1000, 10000, 50000, 100000];
+
+function cleanFormula(value, fallback) {
+  if (value === undefined || value === null) return fallback;
+  const s = String(value).trim();
+  return FORMULAS_ALLOWED.includes(s) ? s : fallback;
+}
+function cleanPercent(value, fallback, min = 0, max = 100, decimals = 2) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  const clamped = Math.min(max, Math.max(min, n));
+  const f = Math.pow(10, decimals);
+  return Math.round(clamped * f) / f;
+}
+function cleanIntRange(value, fallback, min, max) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+function cleanMonthsList(value, fallback) {
+  if (value === undefined || value === null) return { ok: true, value: fallback };
+  const raw = Array.isArray(value) ? value.join(',') : String(value);
+  const parts = raw
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/،/g, ',')
+    .split(/[\s,]+/)
+    .map((x) => Number(x))
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 60)
+    .map((n) => Math.round(n));
+  const unique = [...new Set(parts)].sort((a, b) => a - b).slice(0, 6);
+  if (!unique.length) {
+    return { ok: false, error: 'حداقل یک دوره اقساط معتبر بین ۱ تا ۶۰ ماه وارد کنید (مثلاً 6,12,18,24).' };
+  }
+  return { ok: true, value: unique.join(',') };
+}
+function cleanRounding(value, fallback) {
+  if (value === undefined || value === null) return fallback;
+  const n = Number(value);
+  return ROUNDING_ALLOWED.includes(n) ? n : fallback;
+}
+
 function toClientShape(row) {
   return {
     siteName: row.site_name,
@@ -106,7 +150,18 @@ function toClientShape(row) {
     seoCanonicalUrl: row.seo_canonical_url || '',
     seoOgImage: row.seo_og_image || '/images/day.webp',
     seoRobots: row.seo_robots || 'index, follow',
-    seoGoogleVerification: row.seo_google_verification || ''
+    seoGoogleVerification: row.seo_google_verification || '',
+    installmentEnabled: row.installment_enabled === undefined ? true : !!row.installment_enabled,
+    installmentFormula: FORMULAS_ALLOWED.includes(row.installment_formula) ? row.installment_formula : 'flat',
+    installmentMonthlyRate: Number.isFinite(Number(row.installment_monthly_rate)) ? Number(row.installment_monthly_rate) : 2.5,
+    installmentMinDownPct: Number.isFinite(Number(row.installment_min_down_pct)) ? Number(row.installment_min_down_pct) : 20,
+    installmentMaxDownPct: Number.isFinite(Number(row.installment_max_down_pct)) ? Number(row.installment_max_down_pct) : 80,
+    installmentDefaultDownPct: Number.isFinite(Number(row.installment_default_down_pct)) ? Number(row.installment_default_down_pct) : 30,
+    installmentMonthsList: row.installment_months_list || '6,12,18,24',
+    installmentFeePct: Number.isFinite(Number(row.installment_fee_pct)) ? Number(row.installment_fee_pct) : 0,
+    installmentMinPrice: Number.isFinite(Number(row.installment_min_price)) ? Number(row.installment_min_price) : 0,
+    installmentRounding: ROUNDING_ALLOWED.includes(Number(row.installment_rounding)) ? Number(row.installment_rounding) : 10000,
+    installmentNote: row.installment_note || 'مبالغ محاسبه‌شده تقریبی است؛ برای نهایی‌کردن خرید اقساطی با پشتیبانی تماس بگیرید.'
   };
 }
 
@@ -137,6 +192,13 @@ router.put('/', requireAuth, (req, res) => {
   const gVerify = cleanGoogleVerification(b.seoGoogleVerification, existing.seo_google_verification || '');
   if (!gVerify.ok) return res.status(400).json({ error: gVerify.error });
 
+  const monthsRes = cleanMonthsList(b.installmentMonthsList, existing.installment_months_list || '6,12,18,24');
+  if (!monthsRes.ok) return res.status(400).json({ error: monthsRes.error });
+
+  const minDown = cleanIntRange(b.installmentMinDownPct, existing.installment_min_down_pct ?? 20, 0, 90);
+  const maxDown = cleanIntRange(b.installmentMaxDownPct, existing.installment_max_down_pct ?? 80, minDown, 95);
+  const defaultDown = cleanIntRange(b.installmentDefaultDownPct, existing.installment_default_down_pct ?? 30, minDown, maxDown);
+
   db.prepare(`
     UPDATE site_settings SET
       site_name = @site_name, hero_badge = @hero_badge, hero_title_a = @hero_title_a,
@@ -150,6 +212,17 @@ router.put('/', requireAuth, (req, res) => {
       seo_title = @seo_title, seo_description = @seo_description, seo_keywords = @seo_keywords,
       seo_canonical_url = @seo_canonical_url, seo_og_image = @seo_og_image,
       seo_robots = @seo_robots, seo_google_verification = @seo_google_verification,
+      installment_enabled = @installment_enabled,
+      installment_formula = @installment_formula,
+      installment_monthly_rate = @installment_monthly_rate,
+      installment_min_down_pct = @installment_min_down_pct,
+      installment_max_down_pct = @installment_max_down_pct,
+      installment_default_down_pct = @installment_default_down_pct,
+      installment_months_list = @installment_months_list,
+      installment_fee_pct = @installment_fee_pct,
+      installment_min_price = @installment_min_price,
+      installment_rounding = @installment_rounding,
+      installment_note = @installment_note,
       updated_at = datetime('now')
     WHERE id = 1
   `).run({
@@ -181,7 +254,18 @@ router.put('/', requireAuth, (req, res) => {
     seo_canonical_url: canonical.value,
     seo_og_image: ogImage.value,
     seo_robots: cleanRobots(b.seoRobots, existing.seo_robots || 'index, follow'),
-    seo_google_verification: gVerify.value
+    seo_google_verification: gVerify.value,
+    installment_enabled: b.installmentEnabled !== undefined ? (b.installmentEnabled ? 1 : 0) : (existing.installment_enabled ?? 1),
+    installment_formula: cleanFormula(b.installmentFormula, existing.installment_formula || 'flat'),
+    installment_monthly_rate: cleanPercent(b.installmentMonthlyRate, existing.installment_monthly_rate ?? 2.5, 0, 25, 2),
+    installment_min_down_pct: minDown,
+    installment_max_down_pct: maxDown,
+    installment_default_down_pct: defaultDown,
+    installment_months_list: monthsRes.value,
+    installment_fee_pct: cleanPercent(b.installmentFeePct, existing.installment_fee_pct ?? 0, 0, 25, 2),
+    installment_min_price: cleanIntRange(b.installmentMinPrice, existing.installment_min_price ?? 0, 0, 5000000000),
+    installment_rounding: cleanRounding(b.installmentRounding, existing.installment_rounding ?? 10000),
+    installment_note: cleanText(b.installmentNote, existing.installment_note || 'مبالغ محاسبه‌شده تقریبی است؛ برای نهایی‌کردن خرید اقساطی با پشتیبانی تماس بگیرید.', 240)
   });
 
   const row = db.prepare('SELECT * FROM site_settings WHERE id = 1').get();

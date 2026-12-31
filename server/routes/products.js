@@ -6,15 +6,168 @@ const requireAuth = require('../middleware/auth');
 const router = express.Router();
 
 // ستون‌های قابل نمایش در مسیرهای عمومی (بدون افشای ستون‌های داخلی احتمالی آینده)
-const PUBLIC_COLUMNS = 'id, name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, rate, image, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, review_summary, pros, cons, video_url, rate, image, created_at, updated_at';
 
 const CATEGORIES = ['gaming', 'work', 'ultrabook', 'student', 'engineering'];
 const STATUSES = ['on', 'off'];
 const MAX_PRICE = 1e12;
 const DEDICATED_GPU_RE = /\b(rtx|gtx|radeon\s*rx|rx\s*\d{3,4}|arc\s*a\d+|quadro|rtx\s*a\d+)\b/i;
 
-function rowToProduct(row) {
-  return { ...row, status: row.status, inStock: row.stock > 0, dedicated_gpu: Number(row.dedicated_gpu) ? 1 : 0 };
+function formatVariantLabel(v) {
+  if (v.label && String(v.label).trim()) return String(v.label).trim();
+  const parts = [];
+  if (Number(v.ram_gb) > 0) parts.push(`${Number(v.ram_gb)}GB RAM`);
+  if (Number(v.storage_gb) > 0) {
+    const s = Number(v.storage_gb);
+    parts.push(s >= 1024 && s % 1024 === 0 ? `${s / 1024}TB SSD` : `${s}GB SSD`);
+  }
+  return parts.join(' / ') || 'کانفیگ پایه';
+}
+
+function getVariantsMap(productIds) {
+  const map = new Map();
+  if (!Array.isArray(productIds) || !productIds.length) return map;
+  const placeholders = productIds.map(() => '?').join(',');
+  const rows = db.prepare(`
+    SELECT id, product_id, ram_gb, storage_gb, label, price_delta, stock, is_default, sort_order
+    FROM product_variants
+    WHERE product_id IN (${placeholders})
+    ORDER BY is_default DESC, sort_order ASC, id ASC
+  `).all(...productIds);
+  for (const r of rows) {
+    const item = {
+      id: r.id,
+      product_id: r.product_id,
+      ram_gb: Number(r.ram_gb || 0),
+      storage_gb: Number(r.storage_gb || 0),
+      label: r.label || '',
+      display_label: formatVariantLabel(r),
+      price_delta: Number(r.price_delta || 0),
+      stock: Number(r.stock || 0),
+      is_default: Number(r.is_default) ? 1 : 0,
+      sort_order: Number(r.sort_order || 0)
+    };
+    if (!map.has(r.product_id)) map.set(r.product_id, []);
+    map.get(r.product_id).push(item);
+  }
+  return map;
+}
+
+function parseVariantsInput(raw) {
+  if (raw === undefined) return { omitted: true };
+  if (!Array.isArray(raw)) return { error: 'لیست کانفیگ‌ها باید یک آرایه باشد.' };
+  if (raw.length > 12) return { error: 'حداکثر ۱۲ کانفیگ برای هر محصول مجاز است.' };
+  const cleaned = [];
+  for (let i = 0; i < raw.length; i++) {
+    const v = raw[i] && typeof raw[i] === 'object' ? raw[i] : {};
+    const ram_gb = intField(v.ram_gb, { min: 0, max: 512, fallback: 0 });
+    if (ram_gb === null) return { error: `رم کانفیگ شماره ${i + 1} نامعتبر است.` };
+    const storage_gb = intField(v.storage_gb, { min: 0, max: 16384, fallback: 0 });
+    if (storage_gb === null) return { error: `حافظه SSD کانفیگ شماره ${i + 1} نامعتبر است.` };
+    const price_delta = intField(v.price_delta, { min: -1e11, max: 1e11, fallback: 0 });
+    if (price_delta === null) return { error: `اختلاف قیمت کانفیگ شماره ${i + 1} نامعتبر است.` };
+    const stock = intField(v.stock, { min: 0, max: 1000000, fallback: 0 });
+    if (stock === null) return { error: `موجودی کانفیگ شماره ${i + 1} نامعتبر است.` };
+    const label = String(v.label ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60);
+    if (!ram_gb && !storage_gb && !label) continue;
+    cleaned.push({
+      ram_gb,
+      storage_gb,
+      label,
+      price_delta,
+      stock,
+      is_default: v.is_default ? 1 : 0,
+      sort_order: i
+    });
+  }
+  if (cleaned.length && !cleaned.some((x) => x.is_default)) {
+    cleaned[0].is_default = 1;
+  } else if (cleaned.length) {
+    let seen = false;
+    for (const x of cleaned) {
+      if (x.is_default && !seen) seen = true;
+      else x.is_default = 0;
+    }
+  }
+  return { value: cleaned };
+}
+
+function replaceProductVariants(productId, variants) {
+  db.prepare('DELETE FROM product_variants WHERE product_id = ?').run(productId);
+  if (!variants.length) return;
+  const ins = db.prepare(`
+    INSERT INTO product_variants (product_id, ram_gb, storage_gb, label, price_delta, stock, is_default, sort_order)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  variants.forEach((v, idx) => {
+    ins.run(productId, v.ram_gb, v.storage_gb, v.label, v.price_delta, v.stock, v.is_default, idx);
+  });
+}
+
+function getGalleryMap(productIds) {
+  const map = new Map();
+  if (!Array.isArray(productIds) || !productIds.length) return map;
+  const placeholders = productIds.map(() => '?').join(',');
+  const rows = db.prepare(`
+    SELECT id, product_id, url, caption, sort_order
+    FROM product_images
+    WHERE product_id IN (${placeholders})
+    ORDER BY sort_order ASC, id ASC
+  `).all(...productIds);
+  for (const r of rows) {
+    if (!map.has(r.product_id)) map.set(r.product_id, []);
+    map.get(r.product_id).push({
+      id: r.id,
+      url: r.url,
+      caption: r.caption || '',
+      sort_order: Number(r.sort_order || 0)
+    });
+  }
+  return map;
+}
+
+const isSafeGalleryUrl = (v) => {
+  if (typeof v !== 'string' || !v.trim()) return false;
+  const s = v.trim();
+  if (s.length < 900000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(s)) return true;
+  if (s.length <= 500 && /^\/images\/[A-Za-z0-9_\-/]+\.(webp|jpg|jpeg|png)$/i.test(s)) return true;
+  if (s.length <= 500 && /^https:\/\/[^\s<>"]+$/i.test(s)) return true;
+  return false;
+};
+
+const isSafeVideoUrl = (v) => {
+  if (v === '' || v === undefined || v === null) return true;
+  const s = String(v).trim();
+  if (!s) return true;
+  if (s.length > 500) return false;
+  return /^https?:\/\/[^\s<>"]+$/i.test(s);
+};
+
+function parseGalleryInput(raw) {
+  if (raw === undefined) return { omitted: true };
+  if (!Array.isArray(raw)) return { error: 'لیست تصاویر گالری باید یک آرایه باشد.' };
+  if (raw.length > 8) return { error: 'حداکثر ۸ تصویر اضافی برای گالری مجاز است.' };
+  const cleaned = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i] && typeof raw[i] === 'object' ? raw[i] : {};
+    const url = String(item.url ?? '').trim();
+    if (!url) continue;
+    if (!isSafeGalleryUrl(url)) return { error: `آدرس یا فایل تصویر شماره ${i + 1} گالری نامعتبر است.` };
+    const caption = String(item.caption ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60);
+    cleaned.push({ url, caption, sort_order: i });
+  }
+  return { value: cleaned };
+}
+
+function replaceProductGallery(productId, gallery) {
+  db.prepare('DELETE FROM product_images WHERE product_id = ?').run(productId);
+  if (!gallery.length) return;
+  const ins = db.prepare('INSERT INTO product_images (product_id, url, caption, sort_order) VALUES (?, ?, ?, ?)');
+  gallery.forEach((g, idx) => ins.run(productId, g.url, g.caption, idx));
+}
+
+function rowToProduct(row, variants = [], gallery = []) {
+  return { ...row, status: row.status, inStock: row.stock > 0, dedicated_gpu: Number(row.dedicated_gpu) ? 1 : 0, variants, gallery };
 }
 
 function formatStorageLabel(gb) {
@@ -144,13 +297,25 @@ function parseProductInput(input, existing) {
   const description = String(pick('description') ?? '').trim();
   if (description.length > 3000) return { error: 'توضیحات نباید بیشتر از ۳۰۰۰ کاراکتر باشد.' };
 
+  const review_summary = String(pick('review_summary') ?? '').trim();
+  if (review_summary.length > 1500) return { error: 'متن بررسی کوتاه نباید بیشتر از ۱۵۰۰ کاراکتر باشد.' };
+
+  const pros = String(pick('pros') ?? '').trim();
+  if (pros.length > 1500) return { error: 'متن نقاط قوت نباید بیشتر از ۱۵۰۰ کاراکتر باشد.' };
+
+  const cons = String(pick('cons') ?? '').trim();
+  if (cons.length > 1500) return { error: 'متن نقاط ضعف نباید بیشتر از ۱۵۰۰ کاراکتر باشد.' };
+
+  const video_url = String(pick('video_url') ?? '').trim();
+  if (!isSafeVideoUrl(video_url)) return { error: 'لینک ویدیوی بررسی باید با http:// یا https:// شروع شود.' };
+
   const image = pick('image') || '';
 
   return {
     value: {
       name, brand, category, status, price, old_price: oldPrice, stock, rate, emoji,
       specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu,
-      description, image
+      description, review_summary, pros, cons, video_url, image
     }
   };
 }
@@ -219,28 +384,44 @@ router.get('/', (req, res) => {
   else sql += ' ORDER BY created_at DESC';
 
   const rows = db.prepare(sql).all(...params);
-  res.json(rows.map(rowToProduct));
+  const ids = rows.map((r) => r.id);
+  const vMap = getVariantsMap(ids);
+  const gMap = getGalleryMap(ids);
+  res.json(rows.map((r) => rowToProduct(r, vMap.get(r.id) || [], gMap.get(r.id) || [])));
 });
 
 // GET /api/products/:id
 router.get('/:id', (req, res) => {
   const row = db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM products WHERE id = ?`).get(req.params.id);
   if (!row) return res.status(404).json({ error: 'محصول پیدا نشد.' });
-  res.json(rowToProduct(row));
+  const vMap = getVariantsMap([row.id]);
+  const gMap = getGalleryMap([row.id]);
+  res.json(rowToProduct(row, vMap.get(row.id) || [], gMap.get(row.id) || []));
 });
 
 // POST /api/products  (نیاز به ورود ادمین)
 router.post('/', requireAuth, (req, res) => {
   const parsed = parseProductInput(req.body, null);
   if (parsed.error) return res.status(400).json({ error: parsed.error });
+  const vParsed = parseVariantsInput(req.body?.variants);
+  if (vParsed.error) return res.status(400).json({ error: vParsed.error });
+  const gParsed = parseGalleryInput(req.body?.gallery);
+  if (gParsed.error) return res.status(400).json({ error: gParsed.error });
   const v = parsed.value;
 
-  const info = db.prepare(`
-    INSERT INTO products (name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, rate, image)
-    VALUES (@name, @brand, @category, @price, @old_price, @stock, @status, @emoji, @specs, @cpu, @gpu, @ram_gb, @storage_gb, @display, @weight_kg, @dedicated_gpu, @description, @rate, @image)
-  `).run(v);
-  const row = db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM products WHERE id = ?`).get(info.lastInsertRowid);
-  res.status(201).json(rowToProduct(row));
+  const newId = db.transaction(() => {
+    const info = db.prepare(`
+      INSERT INTO products (name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, review_summary, pros, cons, video_url, rate, image)
+      VALUES (@name, @brand, @category, @price, @old_price, @stock, @status, @emoji, @specs, @cpu, @gpu, @ram_gb, @storage_gb, @display, @weight_kg, @dedicated_gpu, @description, @review_summary, @pros, @cons, @video_url, @rate, @image)
+    `).run(v);
+    if (!vParsed.omitted) replaceProductVariants(info.lastInsertRowid, vParsed.value);
+    if (!gParsed.omitted) replaceProductGallery(info.lastInsertRowid, gParsed.value);
+    return info.lastInsertRowid;
+  })();
+  const row = db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM products WHERE id = ?`).get(newId);
+  const vMap = getVariantsMap([row.id]);
+  const gMap = getGalleryMap([row.id]);
+  res.status(201).json(rowToProduct(row, vMap.get(row.id) || [], gMap.get(row.id) || []));
 });
 
 // PUT /api/products/:id  (نیاز به ورود ادمین)
@@ -250,21 +431,32 @@ router.put('/:id', requireAuth, (req, res) => {
 
   const parsed = parseProductInput(req.body, existing);
   if (parsed.error) return res.status(400).json({ error: parsed.error });
+  const vParsed = parseVariantsInput(req.body?.variants);
+  if (vParsed.error) return res.status(400).json({ error: vParsed.error });
+  const gParsed = parseGalleryInput(req.body?.gallery);
+  if (gParsed.error) return res.status(400).json({ error: gParsed.error });
   const v = parsed.value;
 
-  db.prepare(`
-    UPDATE products SET
-      name = @name, brand = @brand, category = @category, price = @price,
-      old_price = @old_price, stock = @stock, status = @status, emoji = @emoji,
-      specs = @specs, cpu = @cpu, gpu = @gpu, ram_gb = @ram_gb, storage_gb = @storage_gb,
-      display = @display, weight_kg = @weight_kg, dedicated_gpu = @dedicated_gpu,
-      description = @description, rate = @rate, image = @image,
-      updated_at = datetime('now')
-    WHERE id = @id
-  `).run({ ...v, id: existing.id });
+  db.transaction(() => {
+    db.prepare(`
+      UPDATE products SET
+        name = @name, brand = @brand, category = @category, price = @price,
+        old_price = @old_price, stock = @stock, status = @status, emoji = @emoji,
+        specs = @specs, cpu = @cpu, gpu = @gpu, ram_gb = @ram_gb, storage_gb = @storage_gb,
+        display = @display, weight_kg = @weight_kg, dedicated_gpu = @dedicated_gpu,
+        description = @description, review_summary = @review_summary, pros = @pros,
+        cons = @cons, video_url = @video_url, rate = @rate, image = @image,
+        updated_at = datetime('now')
+      WHERE id = @id
+    `).run({ ...v, id: existing.id });
+    if (!vParsed.omitted) replaceProductVariants(existing.id, vParsed.value);
+    if (!gParsed.omitted) replaceProductGallery(existing.id, gParsed.value);
+  })();
 
   const row = db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM products WHERE id = ?`).get(existing.id);
-  res.json(rowToProduct(row));
+  const vMap = getVariantsMap([row.id]);
+  const gMap = getGalleryMap([row.id]);
+  res.json(rowToProduct(row, vMap.get(row.id) || [], gMap.get(row.id) || []));
 });
 
 // DELETE /api/products/:id  (نیاز به ورود ادمین)

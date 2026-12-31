@@ -11,7 +11,9 @@ let cart = {};
 let currentFilter = 'all';
 let toastTimer;
 let ppProductId = null;
+let ppVariantId = null;
 let ppQty = 1;
+let ppInstUpdatePrice = null;
 const COMPARE_KEY = 'lk-compare';
 const MAX_COMPARE = 3;
 let compareIds = [];
@@ -376,8 +378,75 @@ function getRelatedProducts(p, limit = 4) {
     .slice(0, limit);
 }
 
-function getCartQty(id) {
-  return cart[id] || 0;
+function parseCartKey(key) {
+  const s = String(key || '');
+  const parts = s.split(':');
+  const productId = Number(parts[0]);
+  const variantId = parts.length > 1 && Number(parts[1]) > 0 ? Number(parts[1]) : null;
+  return { productId, variantId };
+}
+function makeCartKey(productId, variantId) {
+  return variantId && Number(variantId) > 0 ? `${productId}:${variantId}` : String(productId);
+}
+function getDefaultVariant(p) {
+  if (!p || !Array.isArray(p.variants) || !p.variants.length) return null;
+  return p.variants.find((v) => Number(v.is_default)) || p.variants[0];
+}
+function getVariantById(p, variantId) {
+  if (!p || !Array.isArray(p.variants) || !variantId) return null;
+  return p.variants.find((v) => Number(v.id) === Number(variantId)) || null;
+}
+function getActivePpVariant(p) {
+  if (!p || !Array.isArray(p.variants) || !p.variants.length) return null;
+  return getVariantById(p, ppVariantId) || getDefaultVariant(p);
+}
+function getEffectivePrice(p, v) {
+  if (!p) return 0;
+  return Math.max(0, Number(p.price || 0) + (v ? Number(v.price_delta || 0) : 0));
+}
+function getEffectiveOldPrice(p, v) {
+  if (!p || !(Number(p.old_price) > Number(p.price))) return 0;
+  return Math.max(0, Number(p.old_price || 0) + (v ? Number(v.price_delta || 0) : 0));
+}
+function getEffectiveStock(p, v) {
+  if (!p) return 0;
+  return v ? Math.max(0, Number(v.stock || 0)) : Math.max(0, Number(p.stock || 0));
+}
+function variantLabelText(v) {
+  if (!v) return '';
+  if (v.display_label) return v.display_label;
+  if (v.label && String(v.label).trim()) return String(v.label).trim();
+  const parts = [];
+  if (Number(v.ram_gb) > 0) parts.push(`${Number(v.ram_gb)}GB RAM`);
+  if (Number(v.storage_gb) > 0) {
+    const s = Number(v.storage_gb);
+    parts.push(s >= 1024 && s % 1024 === 0 ? `${s / 1024}TB SSD` : `${s}GB SSD`);
+  }
+  return parts.join(' / ') || 'کانفیگ پایه';
+}
+function variantDeltaText(delta) {
+  const n = Number(delta || 0);
+  if (n === 0) return 'قیمت پایه';
+  return n > 0 ? `+${fa(n)} تومان` : `${fa(n)} تومان`;
+}
+function formatStorageSpecFa(gb) {
+  const n = Number(gb || 0);
+  if (!n) return '';
+  return n >= 1024 && n % 1024 === 0 ? `${fa(n / 1024)} ترابایت SSD` : `${fa(n)} گیگابایت SSD`;
+}
+function buildStockBadgeHtml(stock) {
+  if (stock <= 0) return `<span class="pp-stock out">${svgIcon('x', 'ui-ic ui-ic-xs')}<span>ناموجود</span></span>`;
+  if (stock <= 3) return `<span class="pp-stock low">${svgIcon('tag', 'ui-ic ui-ic-xs')}<span>موجود — تنها ${fa(stock)} عدد در انبار</span></span>`;
+  return `<span class="pp-stock in">${svgIcon('check', 'ui-ic ui-ic-xs')}<span>موجود در انبار (${fa(stock)} عدد)</span></span>`;
+}
+function getCartQty(id, variantId) {
+  if (variantId !== undefined) {
+    return cart[makeCartKey(id, variantId)] || 0;
+  }
+  return Object.keys(cart).reduce((sum, k) => {
+    const parsed = parseCartKey(k);
+    return parsed.productId === Number(id) ? sum + (cart[k] || 0) : sum;
+  }, 0);
 }
 
 function refreshProductPageCartUi(id) {
@@ -388,20 +457,116 @@ function refreshProductPageCartUi(id) {
   const p = products.find((x) => x.id === id);
   const note = document.getElementById('ppInCartNote');
   if (!note || !p) return;
-  const inCart = getCartQty(id);
+  const v = getActivePpVariant(p);
+  const inCart = v ? getCartQty(id, v.id) : getCartQty(id);
   if (inCart > 0) {
     note.classList.remove('hidden');
-    note.innerHTML = `${svgIcon('check', 'ui-ic ui-ic-xs')}<span>${fa(inCart)} عدد از این مدل در سبد خرید شماست.</span><button type="button" class="pp-inline-link" onclick="toggleCart(true)">مشاهده سبد</button>`;
+    const vText = v ? ` (${esc(variantLabelText(v))})` : '';
+    note.innerHTML = `${svgIcon('check', 'ui-ic ui-ic-xs')}<span>${fa(inCart)} عدد از این مدل${vText} در سبد خرید شماست.</span><button type="button" class="pp-inline-link" onclick="toggleCart(true)">مشاهده سبد</button>`;
   } else {
     note.classList.add('hidden');
     note.innerHTML = '';
   }
 }
 
+function selectPpVariant(variantId) {
+  const p = products.find((x) => x.id === ppProductId);
+  if (!p || !Array.isArray(p.variants)) return;
+  const v = getVariantById(p, variantId);
+  if (!v) return;
+  ppVariantId = v.id;
+  ppQty = 1;
+
+  const effPrice = getEffectivePrice(p, v);
+  const effOld = getEffectiveOldPrice(p, v);
+  const effStock = getEffectiveStock(p, v);
+  const off = effOld > effPrice ? Math.round((1 - effPrice / effOld) * 100) : 0;
+  const savings = effOld > effPrice ? effOld - effPrice : 0;
+  const inCart = getCartQty(p.id, v.id);
+  const maxAdd = Math.max(1, effStock - inCart);
+
+  const page = document.getElementById('productPage');
+  if (!page) return;
+  page.querySelectorAll('.pp-variant-btn').forEach((btn) => {
+    const on = Number(btn.dataset.variantId) === v.id;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const selLbl = page.querySelector('#ppVariantSelected');
+  if (selLbl) selLbl.textContent = variantLabelText(v);
+
+  const statusRow = page.querySelector('.pp-status-row');
+  if (statusRow) statusRow.innerHTML = buildStockBadgeHtml(effStock);
+
+  const priceBox = page.querySelector('.pp-price-box');
+  if (priceBox) {
+    priceBox.innerHTML = `
+      <div class="pp-price-line">
+        <strong class="pp-price-now">${fa(effPrice)} <span>تومان</span></strong>
+        ${effOld > effPrice ? `<span class="pp-price-old">${fa(effOld)} تومان</span>` : ''}
+      </div>
+      ${savings > 0 ? `<div class="pp-savings">سود شما از این خرید: ${fa(savings)} تومان (${fa(off)}٪)</div>` : ''}
+      ${installmentHintHtml({ ...p, price: effPrice })}`;
+  }
+
+  const stageTag = page.querySelector('.pp-stage .pp-tag');
+  if (effStock <= 0) {
+    if (stageTag) { stageTag.style.background = '#667085'; stageTag.textContent = 'ناموجود'; }
+  } else if (off > 0) {
+    if (stageTag) { stageTag.style.background = ''; stageTag.textContent = `${fa(off)}٪ تخفیف`; }
+  }
+
+  const qtyVal = document.getElementById('ppQtyVal');
+  if (qtyVal) qtyVal.innerText = fa(1);
+  const minus = document.getElementById('ppQtyMinus');
+  const plus = document.getElementById('ppQtyPlus');
+  if (minus) minus.disabled = true;
+  if (plus) plus.disabled = effStock <= 0 || maxAdd <= 1;
+
+  const addBtn = page.querySelector('.pp-purchase-row .pp-add-primary');
+  if (addBtn) {
+    addBtn.disabled = effStock <= 0;
+    addBtn.innerHTML = effStock <= 0 ? 'ناموجود' : `${svgIcon('bag', 'ui-ic ui-ic-sm')}<span>افزودن به سبد خرید</span>`;
+  }
+  const buyNow = page.querySelector('.pp-buy-now');
+  if (buyNow) buyNow.disabled = effStock <= 0;
+
+  const mPrice = page.querySelector('.pp-mobile-price');
+  if (mPrice) {
+    mPrice.innerHTML = `${effOld > effPrice ? `<span class="old">${fa(effOld)}</span>` : ''}<strong>${fa(effPrice)} <small>تومان</small></strong>`;
+  }
+  const mBtn = page.querySelector('.pp-mobile-bar .pp-add-primary');
+  if (mBtn) {
+    mBtn.disabled = effStock <= 0;
+    mBtn.innerHTML = effStock <= 0 ? 'ناموجود' : `${svgIcon('bag', 'ui-ic ui-ic-sm')}<span>افزودن به سبد</span>`;
+  }
+
+  if (Number(v.ram_gb) > 0) {
+    page.querySelectorAll('[data-spec="ram"] .pp-hl-v, dd[data-spec="ram"]').forEach((el) => {
+      el.textContent = `${fa(v.ram_gb)} گیگابایت`;
+    });
+  }
+  if (Number(v.storage_gb) > 0) {
+    const sLabel = formatStorageSpecFa(v.storage_gb);
+    page.querySelectorAll('[data-spec="storage"] .pp-hl-v, dd[data-spec="storage"]').forEach((el) => {
+      el.textContent = sLabel;
+    });
+  }
+  page.querySelectorAll('dd[data-spec="stock"]').forEach((el) => {
+    el.textContent = effStock > 0 ? `موجود (${fa(effStock)} عدد)` : 'ناموجود';
+  });
+
+  if (typeof ppInstUpdatePrice === 'function') ppInstUpdatePrice(effPrice);
+  refreshProductPageCartUi(p.id);
+}
+
 function changePpQty(delta) {
   const p = products.find((x) => x.id === ppProductId);
-  if (!p || p.stock <= 0) return;
-  const maxAdd = Math.max(1, p.stock - getCartQty(p.id));
+  if (!p) return;
+  const v = getActivePpVariant(p);
+  const effStock = getEffectiveStock(p, v);
+  if (effStock <= 0) return;
+  const maxAdd = Math.max(1, effStock - (v ? getCartQty(p.id, v.id) : getCartQty(p.id)));
   ppQty = Math.min(Math.max(1, ppQty + delta), maxAdd);
   const val = document.getElementById('ppQtyVal');
   if (val) val.innerText = fa(ppQty);
@@ -413,21 +578,25 @@ function changePpQty(delta) {
 
 function addPpToCart(openDrawer = false) {
   const p = products.find((x) => x.id === ppProductId);
-  if (!p || p.stock <= 0) return;
-  const current = getCartQty(p.id);
-  if (current >= p.stock) {
+  if (!p) return;
+  const v = getActivePpVariant(p);
+  const effStock = getEffectiveStock(p, v);
+  if (effStock <= 0) return;
+  const key = makeCartKey(p.id, v ? v.id : null);
+  const current = cart[key] || 0;
+  if (current >= effStock) {
     showToast('بیشتر از موجودی انبار نمی‌شود');
     return;
   }
-  const addCount = Math.min(ppQty, p.stock - current);
-  cart[p.id] = current + addCount;
+  const addCount = Math.min(ppQty, effStock - current);
+  cart[key] = current + addCount;
   ppQty = 1;
   updateCart();
   const val = document.getElementById('ppQtyVal');
   if (val) val.innerText = fa(1);
   const minus = document.getElementById('ppQtyMinus');
   const plus = document.getElementById('ppQtyPlus');
-  const maxAdd = Math.max(1, p.stock - getCartQty(p.id));
+  const maxAdd = Math.max(1, effStock - (cart[key] || 0));
   if (minus) minus.disabled = true;
   if (plus) plus.disabled = maxAdd <= 1;
   showToast(addCount > 1 ? `${fa(addCount)} عدد به سبد خرید اضافه شد` : 'به سبد خرید اضافه شد');
@@ -473,6 +642,176 @@ function relatedCardHtml(item) {
   </article>`;
 }
 
+let ppGalleryIdx = 0;
+let ppLbOpen = false;
+
+function getProductGallery(p) {
+  const list = [];
+  if (p && p.image) list.push({ url: p.image, caption: 'نمای اصلی' });
+  if (p && Array.isArray(p.gallery)) {
+    p.gallery.forEach((g) => {
+      if (g && g.url) list.push({ url: g.url, caption: String(g.caption || '').trim() || 'نمای محصول' });
+    });
+  }
+  return list;
+}
+
+function updatePpStageDom() {
+  const p = ppProductId && products.find((x) => x.id === ppProductId);
+  if (!p) return;
+  const list = getProductGallery(p);
+  if (!list.length) return;
+  if (ppGalleryIdx < 0) ppGalleryIdx = list.length - 1;
+  if (ppGalleryIdx >= list.length) ppGalleryIdx = 0;
+  const cur = list[ppGalleryIdx];
+  const img = document.getElementById('ppMainImg');
+  if (img) {
+    img.src = cur.url;
+    img.alt = `${p.name} — ${cur.caption}`;
+  }
+  const cap = document.getElementById('ppStageAngle');
+  if (cap) cap.textContent = cur.caption;
+  const counter = document.getElementById('ppStageCounter');
+  if (counter) counter.textContent = `${fa(ppGalleryIdx + 1)} / ${fa(list.length)}`;
+  document.querySelectorAll('#ppThumbs .pp-thumb').forEach((btn) => {
+    const on = Number(btn.dataset.gidx) === ppGalleryIdx;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (on) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
+  const lbImg = document.getElementById('ppLbImg');
+  const lbCap = document.getElementById('ppLbCap');
+  if (lbImg) {
+    lbImg.src = cur.url;
+    lbImg.alt = `${p.name} — ${cur.caption}`;
+  }
+  if (lbCap) lbCap.textContent = `${cur.caption} (${fa(ppGalleryIdx + 1)} از ${fa(list.length)})`;
+}
+
+function selectPpImage(idx) {
+  ppGalleryIdx = Number(idx) || 0;
+  updatePpStageDom();
+}
+
+function stepPpImage(delta) {
+  ppGalleryIdx += Number(delta) || 0;
+  updatePpStageDom();
+}
+
+function openPpLightbox(idx) {
+  const p = ppProductId && products.find((x) => x.id === ppProductId);
+  const list = getProductGallery(p);
+  if (!list.length) return;
+  if (typeof idx === 'number') ppGalleryIdx = idx;
+  let lb = document.getElementById('ppLightbox');
+  if (!lb) {
+    lb = document.createElement('div');
+    lb.id = 'ppLightbox';
+    lb.className = 'pp-lightbox';
+    lb.setAttribute('role', 'dialog');
+    lb.setAttribute('aria-modal', 'true');
+    lb.setAttribute('aria-label', 'بزرگ‌نمایی تصویر محصول');
+    lb.innerHTML = `
+      <div class="pp-lb-backdrop" onclick="closePpLightbox()"></div>
+      <div class="pp-lb-panel">
+        <button type="button" class="pp-lb-close" onclick="closePpLightbox()" aria-label="بستن بزرگ‌نمایی">${svgIcon('x', 'ui-ic ui-ic-sm')}</button>
+        <button type="button" class="pp-lb-nav prev" id="ppLbPrev" onclick="stepPpImage(-1)" aria-label="تصویر قبلی">${svgIcon('arrow-right', 'ui-ic ui-ic-sm')}</button>
+        <img id="ppLbImg" src="" alt="">
+        <button type="button" class="pp-lb-nav next" id="ppLbNext" onclick="stepPpImage(1)" aria-label="تصویر بعدی">${svgIcon('arrow-left', 'ui-ic ui-ic-sm')}</button>
+        <div class="pp-lb-cap" id="ppLbCap"></div>
+      </div>`;
+    document.body.appendChild(lb);
+  }
+  const hasMulti = list.length > 1;
+  const prevBtn = document.getElementById('ppLbPrev');
+  const nextBtn = document.getElementById('ppLbNext');
+  if (prevBtn) prevBtn.style.display = hasMulti ? '' : 'none';
+  if (nextBtn) nextBtn.style.display = hasMulti ? '' : 'none';
+  ppLbOpen = true;
+  updatePpStageDom();
+  lb.classList.add('open');
+}
+
+function closePpLightbox() {
+  ppLbOpen = false;
+  const lb = document.getElementById('ppLightbox');
+  if (lb) lb.classList.remove('open');
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!ppLbOpen) return;
+  if (e.key === 'Escape') {
+    e.stopPropagation();
+    closePpLightbox();
+  } else if (e.key === 'ArrowLeft') {
+    stepPpImage(1);
+  } else if (e.key === 'ArrowRight') {
+    stepPpImage(-1);
+  }
+});
+
+function splitReviewLines(text) {
+  return String(text || '')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 10);
+}
+
+function isSafeHttpVideoUrl(url) {
+  if (typeof url !== 'string') return false;
+  const s = url.trim();
+  return /^https?:\/\/[^\s<>"]+$/i.test(s);
+}
+
+function isDirectVideoFile(url) {
+  return /\.(mp4|webm|ogg)(\?.*)?$/i.test(String(url || '').trim());
+}
+
+function shortReviewSectionHtml(p) {
+  const summary = String(p.review_summary || '').trim();
+  const pros = splitReviewLines(p.pros);
+  const cons = splitReviewLines(p.cons);
+  const rawVideo = String(p.video_url || '').trim();
+  const hasVideo = isSafeHttpVideoUrl(rawVideo);
+  if (!summary && !pros.length && !cons.length && !hasVideo) return '';
+  const videoHtml = hasVideo
+    ? isDirectVideoFile(rawVideo)
+      ? `<div class="pp-video-wrap">
+          <div class="pp-video-head">ویدیوی بررسی کوتاه</div>
+          <video controls preload="metadata" playsinline src="${esc(rawVideo)}"></video>
+        </div>`
+      : `<a class="pp-video-link" href="${esc(rawVideo)}" target="_blank" rel="noopener noreferrer">
+          <span class="pp-video-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>
+          <span class="pp-video-txt">
+            <strong>مشاهده ویدیوی بررسی کوتاه</strong>
+            <small>بازشدن در پنجره جدید</small>
+          </span>
+          ${svgIcon('arrow-left', 'ui-ic ui-ic-sm')}
+        </a>`
+    : '';
+  return `<section class="pp-section pp-short-review" id="ppShortReview" aria-label="بررسی کوتاه تخصصی">
+    <div class="pp-section-head">
+      <div>
+        <h3>بررسی کوتاه تخصصی</h3>
+        <p class="pp-section-desc">جمع‌بندی نکات کلیدی، مزایا و محدودیت‌های این مدل پیش از خرید.</p>
+      </div>
+    </div>
+    ${summary ? `<p class="pp-sr-summary">${esc(summary)}</p>` : ''}
+    ${(pros.length || cons.length) ? `<div class="pp-pc-grid">
+      ${pros.length ? `<div class="pp-pc-card pp-pros">
+        <h4>نقاط قوت</h4>
+        <ul>${pros.map((item) => `<li><span class="pp-pc-mark" aria-hidden="true">+</span><span>${esc(item)}</span></li>`).join('')}</ul>
+      </div>` : ''}
+      ${cons.length ? `<div class="pp-pc-card pp-cons">
+        <h4>نقاط ضعف</h4>
+        <ul>${cons.map((item) => `<li><span class="pp-pc-mark" aria-hidden="true">−</span><span>${esc(item)}</span></li>`).join('')}</ul>
+      </div>` : ''}
+    </div>` : ''}
+    ${videoHtml}
+  </section>`;
+}
+
 // صفحه‌ی اختصاصی هر محصول با آدرس #product-شناسه
 function renderProductPage() {
   const page = document.getElementById('productPage');
@@ -483,11 +822,14 @@ function renderProductPage() {
   const shopOpen = document.getElementById('shop').classList.contains('open');
   if (!p) {
     ppProductId = null;
+    closePpLightbox();
     if (settings) document.title = settings.seoTitle || (settings.siteName ? settings.siteName + ' | فروشگاه تخصصی لپ‌تاپ' : document.title);
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc && metaDesc.dataset.homeDesc) metaDesc.setAttribute('content', metaDesc.dataset.homeDesc);
     const oldSchema = document.getElementById('dynamicProductSchema');
     if (oldSchema) oldSchema.remove();
+    const oldQaSchema = document.getElementById('dynamicQaSchema');
+    if (oldQaSchema) oldQaSchema.remove();
     if (wasOpen && !shopOpen) document.documentElement.style.overflow = '';
     return;
   }
@@ -495,25 +837,56 @@ function renderProductPage() {
   const changedProduct = ppProductId !== p.id;
   if (changedProduct) {
     ppProductId = p.id;
+    const defV = getDefaultVariant(p);
+    ppVariantId = defV ? defV.id : null;
     ppQty = 1;
+    ppGalleryIdx = 0;
+    closePpLightbox();
   }
+  const gallery = getProductGallery(p);
+  if (ppGalleryIdx >= gallery.length) ppGalleryIdx = 0;
+  const activeImg = gallery[ppGalleryIdx] || null;
+  const activeV = getActivePpVariant(p);
+  if (activeV) ppVariantId = activeV.id;
+  const effPrice = getEffectivePrice(p, activeV);
+  const effOld = getEffectiveOldPrice(p, activeV);
+  const effStock = getEffectiveStock(p, activeV);
+  const effProduct = { ...p, price: effPrice, old_price: effOld, stock: effStock };
   const room = roomOf(p.category);
   const cm = catMeta(p.category);
-  const specRows = parseSpecRows(p);
-  const off = p.old_price > p.price ? Math.round((1 - p.price / p.old_price) * 100) : 0;
-  const savings = p.old_price > p.price ? p.old_price - p.price : 0;
+  const specRows = parseSpecRows(p).map((r) => {
+    if (activeV && r.label === 'حافظه رم' && Number(activeV.ram_gb) > 0) return { ...r, value: `${fa(activeV.ram_gb)} گیگابایت`, key: 'ram' };
+    if (activeV && r.label === 'حافظه ذخیره‌سازی' && Number(activeV.storage_gb) > 0) return { ...r, value: formatStorageSpecFa(activeV.storage_gb), key: 'storage' };
+    return { ...r, key: r.label === 'حافظه رم' ? 'ram' : r.label === 'حافظه ذخیره‌سازی' ? 'storage' : '' };
+  });
+  const off = effOld > effPrice ? Math.round((1 - effPrice / effOld) * 100) : 0;
+  const savings = effOld > effPrice ? effOld - effPrice : 0;
   const related = getRelatedProducts(p, 4);
-  const inCart = getCartQty(p.id);
-  const maxAdd = Math.max(1, p.stock - inCart);
+  const inCart = activeV ? getCartQty(p.id, activeV.id) : getCartQty(p.id);
+  const maxAdd = Math.max(1, effStock - inCart);
   if (ppQty > maxAdd) ppQty = maxAdd;
   const cartCount = Object.keys(cart).reduce((s, k) => s + cart[k], 0);
   const code = 'LP-' + String(p.id).padStart(4, '0');
   const phone = (settings && settings.phone) || '۰۲۱-۹۱۰۰۰۰۰۰';
-  const stockHtml = p.stock <= 0
-    ? `<span class="pp-stock out">${svgIcon('x', 'ui-ic ui-ic-xs')}<span>ناموجود</span></span>`
-    : p.stock <= 3
-      ? `<span class="pp-stock low">${svgIcon('tag', 'ui-ic ui-ic-xs')}<span>موجود — تنها ${fa(p.stock)} عدد در انبار</span></span>`
-      : `<span class="pp-stock in">${svgIcon('check', 'ui-ic ui-ic-xs')}<span>موجود در انبار (${fa(p.stock)} عدد)</span></span>`;
+  const stockHtml = buildStockBadgeHtml(effStock);
+  const variantsHtml = Array.isArray(p.variants) && p.variants.length
+    ? `<div class="pp-variants" aria-label="انتخاب کانفیگ رم و حافظه">
+        <div class="pp-variants-head">
+          <span>کانفیگ (رم و حافظه):</span>
+          <strong id="ppVariantSelected">${esc(variantLabelText(activeV))}</strong>
+        </div>
+        <div class="pp-variant-grid" role="group" aria-label="کانفیگ‌های موجود">
+          ${p.variants.map((v) => {
+            const on = activeV && v.id === activeV.id;
+            const oos = Number(v.stock || 0) <= 0;
+            return `<button type="button" class="pp-variant-btn ${on ? 'active' : ''} ${oos ? 'oos' : ''}" data-variant-id="${v.id}" aria-pressed="${on ? 'true' : 'false'}" onclick="selectPpVariant(${v.id})">
+              <span class="pp-variant-lbl">${esc(variantLabelText(v))}</span>
+              <span class="pp-variant-sub">${oos ? 'ناموجود' : esc(variantDeltaText(v.price_delta))}</span>
+            </button>`;
+          }).join('')}
+        </div>
+      </div>`
+    : '';
 
   document.documentElement.style.overflow = 'hidden';
   page.dataset.room = room;
@@ -539,19 +912,34 @@ function renderProductPage() {
     <div class="pp-wrap">
       <div class="pp-hero">
         <div class="pp-gallery">
-          <div class="pp-stage" data-room="${room}">
-            ${p.stock <= 0 ? '<span class="off pp-tag" style="background:#667085">ناموجود</span>' : off > 0 ? `<span class="off pp-tag">${fa(off)}٪ تخفیف</span>` : ''}
-            ${p.image ? `<img class="photo" src="${esc(p.image)}" alt="${esc(p.name)}">` : ''}
+          <div class="pp-stage" data-room="${room}" ${activeImg ? 'onclick="openPpLightbox(ppGalleryIdx)" role="button" tabindex="0" aria-label="بزرگ‌نمایی تصویر"' : ''}>
+            ${effStock <= 0 ? '<span class="off pp-tag" style="background:#667085">ناموجود</span>' : off > 0 ? `<span class="off pp-tag">${fa(off)}٪ تخفیف</span>` : ''}
+            ${activeImg ? `<img id="ppMainImg" class="photo" src="${esc(activeImg.url)}" alt="${esc(p.name)} — ${esc(activeImg.caption)}">` : ''}
             <div class="pp-stage-scrim"></div>
+            ${gallery.length > 1 ? `
+              <button type="button" class="pp-stage-nav prev" onclick="event.stopPropagation();stepPpImage(-1)" aria-label="تصویر قبلی">${svgIcon('arrow-right', 'ui-ic ui-ic-sm')}</button>
+              <button type="button" class="pp-stage-nav next" onclick="event.stopPropagation();stepPpImage(1)" aria-label="تصویر بعدی">${svgIcon('arrow-left', 'ui-ic ui-ic-sm')}</button>` : ''}
+            ${activeImg ? `<button type="button" class="pp-stage-zoom" onclick="event.stopPropagation();openPpLightbox(ppGalleryIdx)" aria-label="بزرگ‌نمایی تصویر">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+              <span>بزرگ‌نمایی</span>
+            </button>` : ''}
             <div class="pp-stage-caption">
-              <span class="pp-stage-room">${svgIcon(cm.icon, 'ui-ic ui-ic-sm')}<span>${esc(cm.room)}</span></span>
-              <span class="pp-stage-code">${esc(code)}</span>
+              <span class="pp-stage-room">${svgIcon(cm.icon, 'ui-ic ui-ic-sm')}<span id="ppStageAngle">${esc(activeImg ? activeImg.caption : cm.room)}</span></span>
+              <span class="pp-stage-code" id="ppStageCounter">${gallery.length > 1 ? `${fa(ppGalleryIdx + 1)} / ${fa(gallery.length)}` : esc(code)}</span>
             </div>
           </div>
+          ${gallery.length > 1 ? `
+          <div class="pp-thumbs" id="ppThumbs" role="group" aria-label="زوایای مختلف تصویر محصول">
+            ${gallery.map((g, idx) => `
+              <button type="button" class="pp-thumb ${idx === ppGalleryIdx ? 'active' : ''}" data-gidx="${idx}" aria-pressed="${idx === ppGalleryIdx ? 'true' : 'false'}" onclick="selectPpImage(${idx})" title="${esc(g.caption)}">
+                <img src="${esc(g.url)}" alt="${esc(g.caption)}" loading="lazy">
+                <span>${esc(g.caption)}</span>
+              </button>`).join('')}
+          </div>` : ''}
           ${specRows.length ? `
           <div class="pp-highlights" aria-label="ویژگی‌های کلیدی">
             ${specRows.slice(0, 4).map((r) => `
-              <div class="pp-hl-item">
+              <div class="pp-hl-item"${r.key ? ` data-spec="${r.key}"` : ''}>
                 <span class="pp-hl-k">${esc(r.label)}</span>
                 <strong class="pp-hl-v">${esc(r.value)}</strong>
               </div>`).join('')}
@@ -572,26 +960,29 @@ function renderProductPage() {
 
           <div class="pp-status-row">${stockHtml}</div>
 
+          ${variantsHtml}
+
           <div class="pp-price-box">
             <div class="pp-price-line">
-              <strong class="pp-price-now">${fa(p.price)} <span>تومان</span></strong>
-              ${p.old_price > p.price ? `<span class="pp-price-old">${fa(p.old_price)} تومان</span>` : ''}
+              <strong class="pp-price-now">${fa(effPrice)} <span>تومان</span></strong>
+              ${effOld > effPrice ? `<span class="pp-price-old">${fa(effOld)} تومان</span>` : ''}
             </div>
             ${savings > 0 ? `<div class="pp-savings">سود شما از این خرید: ${fa(savings)} تومان (${fa(off)}٪)</div>` : ''}
+            ${installmentHintHtml(effProduct)}
           </div>
 
           <div class="pp-purchase-row">
             <div class="pp-qty" aria-label="انتخاب تعداد">
-              <button type="button" id="ppQtyPlus" ${p.stock <= 0 || ppQty >= maxAdd ? 'disabled' : ''} onclick="changePpQty(1)" aria-label="افزایش تعداد">${svgIcon('plus', 'ui-ic ui-ic-xs')}</button>
+              <button type="button" id="ppQtyPlus" ${effStock <= 0 || ppQty >= maxAdd ? 'disabled' : ''} onclick="changePpQty(1)" aria-label="افزایش تعداد">${svgIcon('plus', 'ui-ic ui-ic-xs')}</button>
               <span id="ppQtyVal">${fa(ppQty)}</span>
-              <button type="button" id="ppQtyMinus" ${p.stock <= 0 || ppQty <= 1 ? 'disabled' : ''} onclick="changePpQty(-1)" aria-label="کاهش تعداد">${svgIcon('minus', 'ui-ic ui-ic-xs')}</button>
+              <button type="button" id="ppQtyMinus" ${effStock <= 0 || ppQty <= 1 ? 'disabled' : ''} onclick="changePpQty(-1)" aria-label="کاهش تعداد">${svgIcon('minus', 'ui-ic ui-ic-xs')}</button>
             </div>
-            <button type="button" class="pp-add-primary" ${p.stock <= 0 ? 'disabled' : ''} onclick="addPpToCart(false)">
-              ${p.stock <= 0 ? 'ناموجود' : `${svgIcon('bag', 'ui-ic ui-ic-sm')}<span>افزودن به سبد خرید</span>`}
+            <button type="button" class="pp-add-primary" ${effStock <= 0 ? 'disabled' : ''} onclick="addPpToCart(false)">
+              ${effStock <= 0 ? 'ناموجود' : `${svgIcon('bag', 'ui-ic ui-ic-sm')}<span>افزودن به سبد خرید</span>`}
             </button>
           </div>
 
-          <button type="button" class="pp-buy-now" ${p.stock <= 0 ? 'disabled' : ''} onclick="addPpToCart(true)">
+          <button type="button" class="pp-buy-now" ${effStock <= 0 ? 'disabled' : ''} onclick="addPpToCart(true)">
             <span>خرید و ثبت سفارش</span>
             ${svgIcon('arrow-left', 'ui-ic ui-ic-sm')}
           </button>
@@ -602,7 +993,7 @@ function renderProductPage() {
           </button>
 
           <div id="ppInCartNote" class="pp-incart-note ${inCart > 0 ? '' : 'hidden'}">
-            ${inCart > 0 ? `${svgIcon('check', 'ui-ic ui-ic-xs')}<span>${fa(inCart)} عدد از این مدل در سبد خرید شماست.</span><button type="button" class="pp-inline-link" onclick="toggleCart(true)">مشاهده سبد</button>` : ''}
+            ${inCart > 0 ? `${svgIcon('check', 'ui-ic ui-ic-xs')}<span>${fa(inCart)} عدد از این مدل${activeV ? ` (${esc(variantLabelText(activeV))})` : ''} در سبد خرید شماست.</span><button type="button" class="pp-inline-link" onclick="toggleCart(true)">مشاهده سبد</button>` : ''}
           </div>
 
           <div class="pp-assurances">
@@ -614,6 +1005,10 @@ function renderProductPage() {
         </aside>
       </div>
 
+      ${installmentSectionHtml(effProduct, phone)}
+
+      ${shortReviewSectionHtml(p)}
+
       <section class="pp-section pp-specs-grid" aria-label="مشخصات فنی">
         <div class="pp-specs-main">
           <div class="pp-section-head">
@@ -621,11 +1016,11 @@ function renderProductPage() {
             <span class="pp-section-sub">کد محصول: ${esc(code)}</span>
           </div>
           <dl class="pp-spec-list">
-            ${specRows.map((r) => `<div class="pp-spec-row"><dt>${esc(r.label)}</dt><dd>${esc(r.value)}</dd></div>`).join('')}
+            ${specRows.map((r) => `<div class="pp-spec-row"><dt>${esc(r.label)}</dt><dd${r.key ? ` data-spec="${r.key}"` : ''}>${esc(r.value)}</dd></div>`).join('')}
             <div class="pp-spec-row"><dt>برند سازنده</dt><dd>${esc(p.brand)}</dd></div>
             <div class="pp-spec-row"><dt>کاربری پیشنهادی</dt><dd>${esc(cm.label)} (${esc(cm.room)})</dd></div>
             <div class="pp-spec-row"><dt>امتیاز کاربران</dt><dd>${fa(p.rate)} از ۵</dd></div>
-            <div class="pp-spec-row"><dt>وضعیت موجودی</dt><dd>${p.stock > 0 ? `موجود (${fa(p.stock)} عدد)` : 'ناموجود'}</dd></div>
+            <div class="pp-spec-row"><dt>وضعیت موجودی</dt><dd data-spec="stock">${effStock > 0 ? `موجود (${fa(effStock)} عدد)` : 'ناموجود'}</dd></div>
           </dl>
         </div>
         <div class="pp-fit-note">
@@ -638,6 +1033,33 @@ function renderProductPage() {
             ${svgIcon(cm.icon, 'ui-ic ui-ic-sm')}
             <span>مشاهده همه مدل‌های ${esc(cm.label)}</span>
           </button>
+        </div>
+      </section>
+
+      <section class="pp-section" id="ppQa" aria-label="پرسش و پاسخ فنی">
+        <div class="pp-section-head">
+          <div>
+            <h3>پرسش و پاسخ فنی</h3>
+            <p class="pp-section-desc" id="qaSummaryMeta">در حال بارگذاری پرسش‌ها…</p>
+          </div>
+        </div>
+        <div class="qa-grid">
+          <div id="qaListWrap" class="qa-list">
+            <div class="rv-empty">در حال دریافت پرسش و پاسخ‌ها…</div>
+          </div>
+          <form class="rv-form" id="qaForm" onsubmit="submitProductQuestion(event, ${p.id})">
+            <h4>پرسش فنی درباره این مدل بپرسید</h4>
+            <div>
+              <label for="qaAuthor">نام شما</label>
+              <input id="qaAuthor" type="text" maxlength="60" placeholder="مثلاً امیر حسینی" required>
+            </div>
+            <div>
+              <label for="qaQuestion">متن پرسش</label>
+              <textarea id="qaQuestion" rows="3" maxlength="600" placeholder="مثلاً آیا رم قابل ارتقاست یا از شارژ تایپ‌سی پشتیبانی می‌کند؟" required></textarea>
+            </div>
+            <button type="submit" class="btn primary full" id="qaSubmitBtn">ثبت پرسش</button>
+            <p class="rv-msg hidden" id="qaMsg" role="status"></p>
+          </form>
         </div>
       </section>
 
@@ -694,18 +1116,18 @@ function renderProductPage() {
 
     <div class="pp-mobile-bar" aria-label="نوار خرید سریع">
       <div class="pp-mobile-price">
-        ${p.old_price > p.price ? `<span class="old">${fa(p.old_price)}</span>` : ''}
-        <strong>${fa(p.price)} <small>تومان</small></strong>
+        ${effOld > effPrice ? `<span class="old">${fa(effOld)}</span>` : ''}
+        <strong>${fa(effPrice)} <small>تومان</small></strong>
       </div>
-      <button type="button" class="pp-add-primary" ${p.stock <= 0 ? 'disabled' : ''} onclick="addPpToCart(false)">
-        ${p.stock <= 0 ? 'ناموجود' : `${svgIcon('bag', 'ui-ic ui-ic-sm')}<span>افزودن به سبد</span>`}
+      <button type="button" class="pp-add-primary" ${effStock <= 0 ? 'disabled' : ''} onclick="addPpToCart(false)">
+        ${effStock <= 0 ? 'ناموجود' : `${svgIcon('bag', 'ui-ic ui-ic-sm')}<span>افزودن به سبد</span>`}
       </button>
     </div>`;
 
   const siteTitle = (settings && settings.siteName) || 'لپ تاپ خانه';
   document.title = `خرید ${p.name} | ${siteTitle}`;
   const metaDesc = document.querySelector('meta[name="description"]');
-  if (metaDesc) metaDesc.setAttribute('content', `${p.name} (${p.brand}) — ${p.description || cm.fit} قیمت ${fa(p.price)} تومان در ${siteTitle}.`);
+  if (metaDesc) metaDesc.setAttribute('content', `${p.name} (${p.brand}) — ${p.description || cm.fit} قیمت ${fa(effPrice)} تومان در ${siteTitle}.`);
   let schemaEl = document.getElementById('dynamicProductSchema');
   if (!schemaEl) {
     schemaEl = document.createElement('script');
@@ -724,12 +1146,14 @@ function renderProductPage() {
       '@type': 'Offer',
       url: `${location.origin}/product/${p.id}`,
       priceCurrency: 'IRR',
-      price: String(Math.round(Number(p.price || 0) * 10)),
-      availability: p.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
+      price: String(Math.round(Number(effPrice || 0) * 10)),
+      availability: effStock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock'
     }
   };
   schemaEl.textContent = JSON.stringify(productSchema);
   rvRating = 5;
+  bindProductInstallment(effProduct);
+  loadProductQuestions(p.id);
   loadProductReviews(p.id, productSchema);
 
   if (!wasOpen || changedProduct) {
@@ -737,6 +1161,175 @@ function renderProductPage() {
     const h = page.querySelector('.pp-title');
     if (h) h.focus({ preventScroll: true });
   }
+}
+
+// ماشین حساب پیش‌پرداخت و اقساط (هماهنگ با تنظیمات پنل ادمین)
+let ppInstMonth = 0;
+function getInstallmentCfg() {
+  const s = settings || {};
+  const months = String(s.installmentMonthsList || '6,12,18,24')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/،/g, ',')
+    .split(/[\s,]+/)
+    .map((x) => Math.round(Number(x)))
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 60);
+  const uniq = [...new Set(months)].sort((a, b) => a - b).slice(0, 6);
+  const minDown = Math.min(90, Math.max(0, Number.isFinite(Number(s.installmentMinDownPct)) ? Math.round(Number(s.installmentMinDownPct)) : 20));
+  const maxDown = Math.min(95, Math.max(minDown, Number.isFinite(Number(s.installmentMaxDownPct)) ? Math.round(Number(s.installmentMaxDownPct)) : 80));
+  const defaultDown = Math.min(maxDown, Math.max(minDown, Number.isFinite(Number(s.installmentDefaultDownPct)) ? Math.round(Number(s.installmentDefaultDownPct)) : 30));
+  return {
+    enabled: s.installmentEnabled !== false,
+    formula: s.installmentFormula === 'compound' ? 'compound' : 'flat',
+    monthlyRate: Number.isFinite(Number(s.installmentMonthlyRate)) ? Math.max(0, Number(s.installmentMonthlyRate)) : 2.5,
+    feePct: Number.isFinite(Number(s.installmentFeePct)) ? Math.max(0, Number(s.installmentFeePct)) : 0,
+    minDown,
+    maxDown,
+    defaultDown,
+    months: uniq.length ? uniq : [6, 12, 18, 24],
+    minPrice: Number.isFinite(Number(s.installmentMinPrice)) ? Math.max(0, Math.round(Number(s.installmentMinPrice))) : 0,
+    rounding: [1, 1000, 10000, 50000, 100000].includes(Number(s.installmentRounding)) ? Number(s.installmentRounding) : 10000,
+    note: s.installmentNote || 'مبالغ محاسبه‌شده تقریبی است؛ برای نهایی‌کردن خرید اقساطی با پشتیبانی تماس بگیرید.'
+  };
+}
+function instRoundStep(val, step) {
+  return step > 1 ? Math.round(val / step) * step : Math.round(val);
+}
+function calcInstallment(price, downPct, months, cfg) {
+  const safePrice = Math.max(0, Number(price) || 0);
+  const step = cfg.rounding || 10000;
+  const downPayment = Math.min(safePrice, Math.max(0, instRoundStep((safePrice * downPct) / 100, step)));
+  const principal = Math.max(0, safePrice - downPayment);
+  const rate = Math.max(0, cfg.monthlyRate) / 100;
+  const feeAmount = principal * (Math.max(0, cfg.feePct) / 100);
+  let interest = 0;
+  if (cfg.formula === 'compound') {
+    const baseTotal = rate === 0
+      ? principal
+      : ((principal * (rate * Math.pow(1 + rate, months))) / (Math.pow(1 + rate, months) - 1)) * months;
+    interest = Math.max(0, baseTotal - principal);
+  } else {
+    interest = principal * rate * months;
+  }
+  const rawMonthly = months > 0 ? (principal + interest + feeAmount) / months : 0;
+  const monthly = instRoundStep(rawMonthly, step);
+  const totalPayable = downPayment + monthly * months;
+  const totalProfit = Math.max(0, totalPayable - safePrice);
+  return { downPayment, principal, monthly, totalProfit, totalPayable };
+}
+function isInstallmentAvailable(p, cfg) {
+  return !!(cfg.enabled && p && Number(p.price) > 0 && Number(p.price) >= cfg.minPrice);
+}
+function installmentHintHtml(p) {
+  const cfg = getInstallmentCfg();
+  if (!isInstallmentAvailable(p, cfg)) return '';
+  const longest = cfg.months[cfg.months.length - 1];
+  const est = calcInstallment(p.price, cfg.defaultDown, longest, cfg);
+  return `<button type="button" class="pp-inst-hint" onclick="document.getElementById('ppInstallment')?.scrollIntoView({behavior:'smooth',block:'center'})">
+    <span>خرید اقساطی از حدود <b>${fa(est.monthly)}</b> تومان در ماه</span>
+    <span class="pp-inst-hint-cta">محاسبه اقساط${svgIcon('arrow-left', 'ui-ic ui-ic-xs')}</span>
+  </button>`;
+}
+function installmentSectionHtml(p, phone) {
+  const cfg = getInstallmentCfg();
+  if (!isInstallmentAvailable(p, cfg)) return '';
+  const activeMonth = cfg.months.includes(ppInstMonth) ? ppInstMonth : (cfg.months.includes(12) ? 12 : cfg.months[0]);
+  ppInstMonth = activeMonth;
+  const res = calcInstallment(p.price, cfg.defaultDown, activeMonth, cfg);
+  const formulaLabel = cfg.formula === 'compound' ? 'کاهنده بانکی' : 'ساده ماهانه';
+  const rateMeta = cfg.monthlyRate > 0 ? `${cfg.monthlyRate.toLocaleString('fa-IR')}٪ ماهانه · ${formulaLabel}` : 'بدون سود';
+  const feeMeta = cfg.feePct > 0 ? ` + ${cfg.feePct.toLocaleString('fa-IR')}٪ کارمزد` : '';
+  return `<section id="ppInstallment" class="pp-section pp-inst" aria-label="ماشین حساب پیش‌پرداخت و اقساط">
+    <div class="pp-section-head">
+      <div>
+        <h3>ماشین حساب پیش‌پرداخت و اقساط</h3>
+        <p class="pp-section-desc">پیش‌پرداخت و مدت بازپرداخت را تغییر دهید تا مبلغ تقریبی هر قسط بلافاصله محاسبه شود.</p>
+      </div>
+      <span class="pp-inst-rate">${esc(rateMeta + feeMeta)}</span>
+    </div>
+    <div class="pp-inst-card">
+      <div class="pp-inst-controls">
+        <div class="pp-inst-group">
+          <div class="pp-inst-label-row">
+            <label for="ppInstSlider">میزان پیش‌پرداخت</label>
+            <strong id="ppInstDownPct">${fa(cfg.defaultDown)}٪</strong>
+          </div>
+          <input id="ppInstSlider" class="pp-inst-slider" type="range" min="${cfg.minDown}" max="${cfg.maxDown}" step="5" value="${cfg.defaultDown}" aria-label="درصد پیش‌پرداخت">
+          <div class="pp-inst-bounds">
+            <span>حداقل ${fa(cfg.minDown)}٪</span>
+            <span id="ppInstDownHint">${fa(res.downPayment)} تومان</span>
+            <span>حداکثر ${fa(cfg.maxDown)}٪</span>
+          </div>
+        </div>
+        <div class="pp-inst-group">
+          <span class="pp-inst-sub-lbl">مدت بازپرداخت</span>
+          <div id="ppInstMonths" class="pp-inst-months" role="group" aria-label="انتخاب تعداد اقساط">
+            ${cfg.months.map((m) => `<button type="button" class="${m === activeMonth ? 'active' : ''}" data-month="${m}" aria-pressed="${m === activeMonth}">${fa(m)} ماه</button>`).join('')}
+          </div>
+        </div>
+        <div class="pp-inst-foot">
+          <p class="pp-inst-note">${esc(cfg.note)}</p>
+          ${phone ? `<a href="${phoneHref(phone)}" class="pp-inst-call">${svgIcon('phone', 'ui-ic ui-ic-xs')}<span>مشاوره اقساطی</span></a>` : ''}
+        </div>
+      </div>
+      <div class="pp-inst-summary" aria-live="polite">
+        <div class="pp-inst-monthly">
+          <span>مبلغ تقریبی هر قسط</span>
+          <strong id="ppInstMonthly">${fa(res.monthly)} <small>تومان / ماه</small></strong>
+        </div>
+        <dl class="pp-inst-rows">
+          <div><dt>قیمت نقدی</dt><dd id="ppInstCashPrice">${fa(p.price)} تومان</dd></div>
+          <div><dt>پیش‌پرداخت</dt><dd id="ppInstDownVal">${fa(res.downPayment)} تومان</dd></div>
+          <div><dt>مبلغ باقی‌مانده (تسهیلات)</dt><dd id="ppInstPrincipal">${fa(res.principal)} تومان</dd></div>
+          <div><dt>سود و کارمزد کل</dt><dd id="ppInstProfit">${fa(res.totalProfit)} تومان</dd></div>
+          <div class="total"><dt>جمع کل پرداختی</dt><dd id="ppInstTotal">${fa(res.totalPayable)} تومان</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>`;
+}
+function bindProductInstallment(p) {
+  ppInstUpdatePrice = null;
+  const slider = document.getElementById('ppInstSlider');
+  const monthsWrap = document.getElementById('ppInstMonths');
+  if (!slider || !monthsWrap) return;
+  const cfg = getInstallmentCfg();
+  let currentPrice = Number(p.price) || 0;
+  const update = () => {
+    const downPct = Number(slider.value);
+    const res = calcInstallment(currentPrice, downPct, ppInstMonth, cfg);
+    const pctEl = document.getElementById('ppInstDownPct');
+    const hintEl = document.getElementById('ppInstDownHint');
+    const cashEl = document.getElementById('ppInstCashPrice');
+    const monthlyEl = document.getElementById('ppInstMonthly');
+    const downEl = document.getElementById('ppInstDownVal');
+    const prinEl = document.getElementById('ppInstPrincipal');
+    const profEl = document.getElementById('ppInstProfit');
+    const totEl = document.getElementById('ppInstTotal');
+    if (pctEl) pctEl.textContent = `${fa(downPct)}٪`;
+    if (hintEl) hintEl.textContent = `${fa(res.downPayment)} تومان`;
+    if (cashEl) cashEl.textContent = `${fa(currentPrice)} تومان`;
+    if (monthlyEl) monthlyEl.innerHTML = `${fa(res.monthly)} <small>تومان / ماه</small>`;
+    if (downEl) downEl.textContent = `${fa(res.downPayment)} تومان`;
+    if (prinEl) prinEl.textContent = `${fa(res.principal)} تومان`;
+    if (profEl) profEl.textContent = `${fa(res.totalProfit)} تومان`;
+    if (totEl) totEl.textContent = `${fa(res.totalPayable)} تومان`;
+  };
+  ppInstUpdatePrice = (nextPrice) => {
+    currentPrice = Math.max(0, Number(nextPrice) || 0);
+    update();
+  };
+  slider.addEventListener('input', update);
+  monthsWrap.querySelectorAll('button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ppInstMonth = Number(btn.dataset.month);
+      monthsWrap.querySelectorAll('button').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      update();
+    });
+  });
 }
 
 let rvRating = 5;
@@ -830,6 +1423,100 @@ async function submitProductReview(e, productId) {
   }
 }
 
+async function loadProductQuestions(productId) {
+  const wrap = document.getElementById('qaListWrap');
+  const meta = document.getElementById('qaSummaryMeta');
+  if (!wrap || !meta) return;
+  try {
+    const data = await api(`/questions?productId=${encodeURIComponent(productId)}`);
+    if (ppProductId !== productId) return;
+    const items = Array.isArray(data.items) ? data.items : [];
+    const count = Number(data.count || items.length);
+    meta.textContent = count > 0
+      ? `${fa(count)} پرسش فنی پاسخ‌داده‌شده توسط تیم کارشناسی`
+      : 'سوالی درباره ارتقای رم، پورت‌ها یا سازگاری دارید؟ اولین پرسش را ثبت کنید.';
+    wrap.innerHTML = items.length
+      ? items.map((q) => `
+          <article class="qa-item">
+            <div class="qa-q">
+              <span class="qa-badge q" aria-hidden="true">س</span>
+              <div class="qa-body">
+                <p class="qa-text">${esc(q.question)}</p>
+                <small class="qa-meta">${esc(q.author_name)}${q.created_at ? ` · ${esc(fmtReviewDate(q.created_at))}` : ''}</small>
+              </div>
+            </div>
+            ${q.answer ? `
+            <div class="qa-a">
+              <span class="qa-badge a" aria-hidden="true">پ</span>
+              <div class="qa-body">
+                <p class="qa-text">${esc(q.answer)}</p>
+                <small class="qa-meta">${esc(q.answered_by || 'تیم فنی فروشگاه')}${q.answered_at ? ` · ${esc(fmtReviewDate(q.answered_at))}` : ''}</small>
+              </div>
+            </div>` : ''}
+          </article>`).join('')
+      : '<div class="rv-empty">هنوز پرسش فنی برای این محصول ثبت نشده است.</div>';
+
+    const answered = items.filter((q) => q.answer && String(q.answer).trim());
+    const oldFaq = document.getElementById('dynamicQaSchema');
+    if (answered.length) {
+      let faqEl = oldFaq;
+      if (!faqEl) {
+        faqEl = document.createElement('script');
+        faqEl.id = 'dynamicQaSchema';
+        faqEl.type = 'application/ld+json';
+        document.head.appendChild(faqEl);
+      }
+      faqEl.textContent = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: answered.slice(0, 10).map((q) => ({
+          '@type': 'Question',
+          name: q.question,
+          acceptedAnswer: { '@type': 'Answer', text: q.answer }
+        }))
+      });
+    } else if (oldFaq) {
+      oldFaq.remove();
+    }
+  } catch (err) {
+    if (ppProductId !== productId) return;
+    meta.textContent = 'دریافت پرسش‌ها انجام نشد.';
+    wrap.innerHTML = '<div class="rv-empty">خطا در بارگذاری پرسش و پاسخ. کمی بعد دوباره تلاش کنید.</div>';
+  }
+}
+
+async function submitProductQuestion(e, productId) {
+  e.preventDefault();
+  const authorEl = document.getElementById('qaAuthor');
+  const qEl = document.getElementById('qaQuestion');
+  const msgEl = document.getElementById('qaMsg');
+  const btn = document.getElementById('qaSubmitBtn');
+  if (!authorEl || !qEl || !msgEl) return;
+  const authorName = authorEl.value.trim();
+  const question = qEl.value.trim();
+  const showMsg = (txt, isErr = false) => {
+    msgEl.textContent = txt;
+    msgEl.classList.toggle('err', isErr);
+    msgEl.classList.remove('hidden');
+  };
+  if (authorName.length < 2) { showMsg('نام باید حداقل ۲ کاراکتر باشد.', true); return; }
+  if (question.length < 8) { showMsg('متن پرسش باید حداقل ۸ کاراکتر باشد.', true); return; }
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/questions', {
+      method: 'POST',
+      body: JSON.stringify({ productId: Number(productId), authorName, question })
+    });
+    authorEl.value = '';
+    qEl.value = '';
+    showMsg(res.message || 'پرسش فنی شما ثبت شد و پس از پاسخ کارشناس و تایید مدیر نمایش داده می‌شود.');
+  } catch (err) {
+    showMsg(err.message || 'ثبت پرسش ناموفق بود.', true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function openProduct(id) {
   history.pushState({ product: id }, '', '#product-' + id);
   renderProductPage();
@@ -859,42 +1546,55 @@ function flipCard(btn) {
 
 function addToCart(id, open = true) {
   const product = products.find((p) => p.id === id);
-  if (!product || product.stock <= 0) return;
-  if ((cart[id] || 0) >= product.stock) { showToast('بیشتر از موجودی انبار نمی‌شود'); return; }
-  cart[id] = (cart[id] || 0) + 1;
+  if (!product) return;
+  const defV = getDefaultVariant(product);
+  const effStock = getEffectiveStock(product, defV);
+  if (effStock <= 0) return;
+  const key = makeCartKey(id, defV ? defV.id : null);
+  if ((cart[key] || 0) >= effStock) { showToast('بیشتر از موجودی انبار نمی‌شود'); return; }
+  cart[key] = (cart[key] || 0) + 1;
   updateCart();
   showToast('به سبد خرید اضافه شد');
   if (open) setTimeout(() => toggleCart(true), 320);
 }
-function changeQty(id, d) {
-  const p = products.find((x) => x.id == id);
-  if (d > 0 && p && cart[id] >= p.stock) { showToast('بیشتر از موجودی انبار نمی‌شود'); return; }
-  cart[id] += d;
-  if (cart[id] <= 0) delete cart[id];
+function changeQty(key, d) {
+  const k = String(key);
+  const { productId, variantId } = parseCartKey(k);
+  const p = products.find((x) => x.id === productId);
+  const v = getVariantById(p, variantId);
+  const effStock = getEffectiveStock(p, v);
+  if (d > 0 && p && (cart[k] || 0) >= effStock) { showToast('بیشتر از موجودی انبار نمی‌شود'); return; }
+  cart[k] = (cart[k] || 0) + d;
+  if (cart[k] <= 0) delete cart[k];
   updateCart();
 }
-function removeItem(id) { delete cart[id]; updateCart(); }
+function removeItem(key) { delete cart[String(key)]; updateCart(); }
 
 function updateCart() {
   try { localStorage.setItem('lk-cart', JSON.stringify(cart)); } catch (e) {}
-  const ids = Object.keys(cart).filter((id) => cart[id] > 0);
+  const keys = Object.keys(cart).filter((k) => cart[k] > 0);
   let total = 0;
-  document.getElementById('cartCount').innerText = fa(ids.reduce((s, id) => s + cart[id], 0));
-  document.getElementById('cartItems').innerHTML = ids.length
-    ? ids
-        .map((id) => {
-          const p = products.find((x) => x.id == id);
+  document.getElementById('cartCount').innerText = fa(keys.reduce((s, k) => s + cart[k], 0));
+  document.getElementById('cartItems').innerHTML = keys.length
+    ? keys
+        .map((k) => {
+          const { productId, variantId } = parseCartKey(k);
+          const p = products.find((x) => x.id === productId);
           if (!p) return '';
-          total += p.price * cart[id];
-          return `<div class="cart-item"><div><b>${esc(p.name)}</b><br><small>${fa(p.price)} تومان</small>
-            <div class="qty"><button type="button" onclick="changeQty(${id},1)" aria-label="افزایش تعداد">${svgIcon('plus', 'ui-ic ui-ic-xs')}</button><span>${fa(cart[id])}</span><button type="button" onclick="changeQty(${id},-1)" aria-label="کاهش تعداد">${svgIcon('minus', 'ui-ic ui-ic-xs')}</button></div>
-          </div><button type="button" class="del-btn" onclick="removeItem(${id})" aria-label="حذف از سبد">${svgIcon('trash', 'ui-ic ui-ic-sm')}</button></div>`;
+          const v = getVariantById(p, variantId);
+          const effPrice = getEffectivePrice(p, v);
+          total += effPrice * cart[k];
+          const vHtml = v ? `<div class="cart-variant">${esc(variantLabelText(v))}</div>` : '';
+          const safeKey = esc(k);
+          return `<div class="cart-item"><div><b>${esc(p.name)}</b>${vHtml}<small>${fa(effPrice)} تومان</small>
+            <div class="qty"><button type="button" onclick="changeQty('${safeKey}',1)" aria-label="افزایش تعداد">${svgIcon('plus', 'ui-ic ui-ic-xs')}</button><span>${fa(cart[k])}</span><button type="button" onclick="changeQty('${safeKey}',-1)" aria-label="کاهش تعداد">${svgIcon('minus', 'ui-ic ui-ic-xs')}</button></div>
+          </div><button type="button" class="del-btn" onclick="removeItem('${safeKey}')" aria-label="حذف از سبد">${svgIcon('trash', 'ui-ic ui-ic-sm')}</button></div>`;
         })
         .join('')
     : '<p style="color:var(--muted)">سبد خرید شما خالی است.</p>';
   document.getElementById('cartTotal').innerText = fa(total) + ' تومان';
-  document.getElementById('checkoutForm').classList.toggle('hidden', ids.length === 0);
-  document.getElementById('checkoutBtn').style.display = ids.length === 0 ? 'none' : '';
+  document.getElementById('checkoutForm').classList.toggle('hidden', keys.length === 0);
+  document.getElementById('checkoutBtn').style.display = keys.length === 0 ? 'none' : '';
   if (ppProductId !== null) refreshProductPageCartUi(ppProductId);
 }
 
@@ -928,7 +1628,12 @@ async function submitOrder() {
     return;
   }
   try {
-    const items = ids.map((id) => ({ productId: Number(id), quantity: cart[id] }));
+    const items = ids.map((k) => {
+      const { productId, variantId } = parseCartKey(k);
+      const item = { productId, quantity: cart[k] };
+      if (variantId) item.variantId = variantId;
+      return item;
+    });
     const order = await api('/orders', {
       method: 'POST',
       body: JSON.stringify({ customer: { name, phone, address, postalCode, note }, items })
@@ -1296,7 +2001,11 @@ async function boot() {
       siteName: 'لپ تاپ خانه', heroBadge: '', heroTitleA: '', heroTitleB: '', heroTitleC: '',
       heroText: '', heroBtn1: 'مشاهده محصولات', heroBtn2: 'چرا ما؟', phone: '', email: '',
       primaryColor: '#12b76a', accentColor: '#2563eb', headerBg: '#ffffff', cardRadius: 22,
-      defaultTheme: 'light', showBrands: true, showFeatures: true, showStats: true, showSellButton: true, showHeroBtn1: true, showInStockFilter: false
+      defaultTheme: 'light', showBrands: true, showFeatures: true, showStats: true, showSellButton: true, showHeroBtn1: true, showInStockFilter: false,
+      installmentEnabled: true, installmentFormula: 'flat', installmentMonthlyRate: 2.5,
+      installmentMinDownPct: 20, installmentMaxDownPct: 80, installmentDefaultDownPct: 30,
+      installmentMonthsList: '6,12,18,24', installmentFeePct: 0, installmentMinPrice: 0,
+      installmentRounding: 10000, installmentNote: 'مبالغ محاسبه‌شده تقریبی است؛ برای نهایی‌کردن خرید اقساطی با پشتیبانی تماس بگیرید.'
     };
     products = [];
   }
@@ -1323,9 +2032,54 @@ async function boot() {
   window.houseRefresh?.();
   renderProductPage();
   window.houseSign?.(settings.siteName);
+  loadBuyingGuides();
   if (location.hash === '#advice') {
     window.location.replace('/advice');
   }
+}
+
+const GUIDE_CAT_LABELS = {
+  guide: 'راهنمای خرید',
+  comparison: 'مقایسه تخصصی',
+  student: 'دانشجویی',
+  gaming: 'گیمینگ',
+  engineering: 'مهندسی و برنامه‌نویسی',
+  work: 'اداری و اولترابوک'
+};
+
+async function loadBuyingGuides() {
+  const wrap = document.getElementById('guidesGrid');
+  const section = document.getElementById('guidesSection');
+  if (!wrap || !section) return;
+  try {
+    const res = await fetch('/api/articles?limit=4');
+    if (!res.ok) return;
+    const data = await res.json();
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!items.length) {
+      section.style.display = 'none';
+      return;
+    }
+    wrap.innerHTML = items.map((a) => `
+      <article class="blog-card">
+        <a href="/blog/${encodeURIComponent(a.slug)}" class="blog-card-media">
+          ${a.cover_image ? `<img src="${esc(a.cover_image)}" alt="${esc(a.title)}" loading="lazy" decoding="async">` : ''}
+        </a>
+        <div class="blog-card-body">
+          <div class="blog-card-meta">
+            <span>${esc(GUIDE_CAT_LABELS[a.category] || 'راهنمای خرید')}</span>
+            <span aria-hidden="true">·</span>
+            <span>${fa(a.read_time_min || 5)} دقیقه مطالعه</span>
+          </div>
+          <h3><a href="/blog/${encodeURIComponent(a.slug)}">${esc(a.title)}</a></h3>
+          <p>${esc(a.excerpt || '')}</p>
+          <div class="blog-card-foot">
+            <small>${esc(a.author_name || '')}</small>
+            <a href="/blog/${encodeURIComponent(a.slug)}" class="blog-read-link">مطالعه و مقایسه ←</a>
+          </div>
+        </div>
+      </article>`).join('');
+  } catch (_) {}
 }
 
 boot();

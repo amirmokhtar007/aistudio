@@ -150,6 +150,8 @@ async function enterPanel() {
     refreshProducts(),
     renderOrders(),
     refreshReviews(),
+    refreshQuestions(),
+    refreshArticles(),
     renderCustomers(),
     loadStats(),
     loadCustomizationToForm(),
@@ -200,7 +202,7 @@ function toggleTheme() {
 })();
 
 // ---------- ناوبری بین صفحات ----------
-const titles = { dashboard: 'داشبورد', productsPage: 'مدیریت محصولات', ordersPage: 'مدیریت سفارش‌ها', reviewsPage: 'مدیریت نظرات', customersPage: 'مشتریان', customizePage: 'ظاهر و متن سایت', seoPage: 'تنظیمات سئو', settingsPage: 'تنظیمات فروشگاه' };
+const titles = { dashboard: 'داشبورد', productsPage: 'مدیریت محصولات', ordersPage: 'مدیریت سفارش‌ها', reviewsPage: 'مدیریت نظرات', questionsPage: 'پرسش و پاسخ فنی', articlesPage: 'راهنمای خرید و مقالات', customersPage: 'مشتریان', customizePage: 'ظاهر و متن سایت', installmentPage: 'مدیریت اقساط و سود', seoPage: 'تنظیمات سئو', settingsPage: 'تنظیمات فروشگاه' };
 function goPage(id, btn) {
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
@@ -214,8 +216,11 @@ function goPage(id, btn) {
   if (id === 'productsPage') refreshProducts();
   if (id === 'ordersPage') renderOrders();
   if (id === 'reviewsPage') refreshReviews();
+  if (id === 'questionsPage') refreshQuestions();
+  if (id === 'articlesPage') refreshArticles();
   if (id === 'customersPage') renderCustomers();
   if (id === 'customizePage') { loadCustomizationToForm(); updatePreview(); }
+  if (id === 'installmentPage') { loadInstallmentToForm(); }
   if (id === 'seoPage') { loadSeoToForm(); updateSeoPreview(); }
   if (id === 'settingsPage') { loadStoreSettingsToForm(); loadAccountForm(); }
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -338,8 +343,11 @@ function renderProducts() {
         const thumb = p.image
           ? `<span class="prod-emoji"><img src="${esc(p.image)}" alt=""></span>`
           : `<span class="prod-emoji" style="background:${catColors[p.category] || catColors.work}">${svgIcon('laptop', 'ui-ic')}</span>`;
+        const vCount = Array.isArray(p.variants) ? p.variants.length : 0;
+        const gCount = Array.isArray(p.gallery) ? p.gallery.length : 0;
+        const vNote = (vCount ? ` | ${fa(vCount)} کانفیگ` : '') + (gCount ? ` | ${fa(gCount + (p.image ? 1 : 0))} تصویر` : '');
         return `<tr>
-        <td><div class="prod-cell">${thumb}<div><b>${esc(p.name)}</b><br><small style="color:var(--muted)">${esc(p.brand)} | ${esc(adminSpecSummary(p))}</small></div></div></td>
+        <td><div class="prod-cell">${thumb}<div><b>${esc(p.name)}</b><br><small style="color:var(--muted)">${esc(p.brand)} | ${esc(adminSpecSummary(p))}${vNote}</small></div></div></td>
         <td><span class="pill cat">${esc(catNames[p.category] || p.category || '')}</span></td>
         <td><b>${fa(p.price)}</b> تومان${p.old_price && p.old_price > p.price ? `<br><small style="color:var(--muted);text-decoration:line-through">${fa(p.old_price)}</small>` : ''}</td>
         <td>${p.stock <= 3 ? `<span class="pill off">${fa(p.stock)} عدد (کم)</span>` : fa(p.stock) + ' عدد'}</td>
@@ -349,6 +357,135 @@ function renderProducts() {
       }).join('')
     : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:28px">محصولی پیدا نشد.</td></tr>`;
 }
+let editorVariants = [];
+let editorGallery = [];
+
+function renderGalleryEditor() {
+  const wrap = document.getElementById('galleryList');
+  if (!wrap) return;
+  if (!editorGallery.length) {
+    wrap.innerHTML = '<p class="variant-empty">تصویر اضافی ثبت نشده است؛ فقط تصویر اصلی نمایش داده می‌شود.</p>';
+    return;
+  }
+  wrap.innerHTML = editorGallery.map((g, i) => `
+    <div class="gallery-admin-card" data-gidx="${i}">
+      <div class="gallery-admin-thumb"><img src="${esc(g.url)}" alt="${esc(g.caption || 'تصویر گالری')}"></div>
+      <input type="text" maxlength="60" data-gcap="${i}" value="${esc(g.caption || '')}" placeholder="عنوان زاویه (مثلاً کیبورد، پورت‌ها…)">
+      <div class="gallery-admin-acts">
+        <button type="button" class="act-btn" data-gmove="-1" data-gi="${i}" ${i === 0 ? 'disabled' : ''} title="جابجایی به جلو" aria-label="جابجایی تصویر به جلو">‹</button>
+        <button type="button" class="act-btn" data-gmove="1" data-gi="${i}" ${i === editorGallery.length - 1 ? 'disabled' : ''} title="جابجایی به عقب" aria-label="جابجایی تصویر به عقب">›</button>
+        <button type="button" class="act-btn danger v-del" data-gdel="${i}" aria-label="حذف تصویر">${svgIcon('trash', 'ui-ic ui-ic-xs')}</button>
+      </div>
+    </div>`).join('');
+  wrap.querySelectorAll('[data-gcap]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const idx = Number(inp.dataset.gcap);
+      if (editorGallery[idx]) editorGallery[idx].caption = inp.value;
+    });
+  });
+  wrap.querySelectorAll('[data-gmove]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.gi);
+      const next = idx + Number(btn.dataset.gmove);
+      if (next < 0 || next >= editorGallery.length) return;
+      const tmp = editorGallery[idx];
+      editorGallery[idx] = editorGallery[next];
+      editorGallery[next] = tmp;
+      renderGalleryEditor();
+    });
+  });
+  wrap.querySelectorAll('[data-gdel]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      editorGallery.splice(Number(btn.dataset.gdel), 1);
+      renderGalleryEditor();
+    });
+  });
+}
+
+document.getElementById('fGalleryFiles')?.addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  if (!files.length) return;
+  const remaining = 8 - editorGallery.length;
+  if (remaining <= 0) {
+    showToast('حداکثر ۸ تصویر اضافی برای گالری مجاز است', true);
+    return;
+  }
+  const batch = files.slice(0, remaining);
+  let added = 0;
+  for (const file of batch) {
+    try {
+      const dataUrl = await shrinkImage(file);
+      editorGallery.push({ url: dataUrl, caption: '' });
+      added++;
+    } catch {
+      showToast('یکی از فایل‌های انتخاب‌شده قابل خواندن نبود', true);
+    }
+  }
+  if (files.length > remaining) showToast(`فقط ${fa(remaining)} تصویر اول اضافه شد (سقف ۸ تصویر)`, true);
+  else if (added) showToast(`${fa(added)} تصویر به گالری اضافه شد`);
+  renderGalleryEditor();
+});
+
+function renderVariantRows() {
+  const wrap = document.getElementById('variantRows');
+  if (!wrap) return;
+  if (!editorVariants.length) {
+    wrap.innerHTML = '<p class="variant-empty">کانفیگی ثبت نشده است؛ از قیمت و موجودی پایه محصول استفاده می‌شود.</p>';
+    return;
+  }
+  wrap.innerHTML = editorVariants.map((v, i) => `
+    <div class="variant-row" data-idx="${i}">
+      <label class="v-field"><span>رم (GB)</span><input type="number" min="0" max="512" step="1" data-k="ram_gb" value="${v.ram_gb || ''}" placeholder="16"></label>
+      <label class="v-field"><span>SSD (GB)</span><input type="number" min="0" max="16384" step="1" data-k="storage_gb" value="${v.storage_gb || ''}" placeholder="512"></label>
+      <label class="v-field"><span>اختلاف قیمت (تومان)</span><input type="number" step="10000" data-k="price_delta" value="${v.price_delta ?? 0}" placeholder="0"></label>
+      <label class="v-field"><span>موجودی</span><input type="number" min="0" step="1" data-k="stock" value="${v.stock ?? 0}" placeholder="5"></label>
+      <label class="v-field v-label"><span>برچسب دلخواه</span><input type="text" maxlength="60" data-k="label" value="${esc(v.label || '')}" placeholder="مثلاً 16GB / 512GB"></label>
+      <div class="v-actions">
+        <label class="v-default" title="کانفیگ پیش‌فرض"><input type="radio" name="variantDefault" ${v.is_default ? 'checked' : ''} data-k="is_default"><span>پیش‌فرض</span></label>
+        <button type="button" class="act-btn danger v-del" data-del="${i}" aria-label="حذف کانفیگ">${svgIcon('trash', 'ui-ic ui-ic-xs')}</button>
+      </div>
+    </div>`).join('');
+  wrap.querySelectorAll('.variant-row').forEach((row) => {
+    const idx = Number(row.dataset.idx);
+    row.querySelectorAll('input[data-k]').forEach((inp) => {
+      const k = inp.dataset.k;
+      if (k === 'is_default') {
+        inp.addEventListener('change', () => {
+          editorVariants.forEach((item, j) => { item.is_default = j === idx ? 1 : 0; });
+        });
+      } else if (k === 'label') {
+        inp.addEventListener('input', () => { editorVariants[idx].label = inp.value; });
+      } else {
+        inp.addEventListener('input', () => { editorVariants[idx][k] = inp.value === '' ? 0 : Number(inp.value); });
+      }
+    });
+    const del = row.querySelector('[data-del]');
+    if (del) {
+      del.addEventListener('click', () => {
+        const wasDef = !!editorVariants[idx].is_default;
+        editorVariants.splice(idx, 1);
+        if (wasDef && editorVariants.length) editorVariants[0].is_default = 1;
+        renderVariantRows();
+      });
+    }
+  });
+}
+document.getElementById('addVariantBtn')?.addEventListener('click', () => {
+  const baseRam = Number(document.getElementById('fRam').value) || 16;
+  const baseStorage = Number(document.getElementById('fStorage').value) || 512;
+  const baseStock = Number(document.getElementById('fStock').value) || 5;
+  editorVariants.push({
+    ram_gb: baseRam,
+    storage_gb: baseStorage,
+    label: '',
+    price_delta: 0,
+    stock: baseStock,
+    is_default: editorVariants.length ? 0 : 1
+  });
+  renderVariantRows();
+});
+
 function openProductModal(id) {
   const set = (k, v) => (document.getElementById(k).value = v);
   if (id) {
@@ -363,7 +500,24 @@ function openProductModal(id) {
     set('fRam', p.ram_gb || ''); set('fStorage', p.storage_gb || '');
     set('fWeight', p.weight_kg || ''); set('fDisplay', p.display || '');
     set('fSpecs', p.specs || ''); set('fDesc', p.description || '');
+    set('fReviewSummary', p.review_summary || '');
+    set('fPros', p.pros || '');
+    set('fCons', p.cons || '');
+    set('fVideoUrl', p.video_url || '');
     setImage(p.image);
+    editorVariants = Array.isArray(p.variants)
+      ? p.variants.map((v) => ({
+          ram_gb: Number(v.ram_gb || 0),
+          storage_gb: Number(v.storage_gb || 0),
+          label: v.label || '',
+          price_delta: Number(v.price_delta || 0),
+          stock: Number(v.stock || 0),
+          is_default: Number(v.is_default) ? 1 : 0
+        }))
+      : [];
+    editorGallery = Array.isArray(p.gallery)
+      ? p.gallery.map((g) => ({ url: g.url, caption: g.caption || '' }))
+      : [];
   } else {
     document.getElementById('modalTitle').innerText = 'افزودن محصول جدید';
     set('fId', ''); set('fName', ''); set('fBrand', ''); set('fEmoji', '💻'); set('fPrice', '');
@@ -371,9 +525,16 @@ function openProductModal(id) {
     set('fCpu', ''); set('fGpu', ''); set('fDedicatedGpu', 'auto');
     set('fRam', ''); set('fStorage', ''); set('fWeight', ''); set('fDisplay', '');
     set('fSpecs', ''); set('fDesc', '');
+    set('fReviewSummary', ''); set('fPros', ''); set('fCons', ''); set('fVideoUrl', '');
     setImage('');
+    editorVariants = [];
+    editorGallery = [];
   }
+  renderVariantRows();
+  renderGalleryEditor();
   document.getElementById('fImage').value = '';
+  const gf = document.getElementById('fGalleryFiles');
+  if (gf) gf.value = '';
   document.getElementById('productModal').classList.add('open');
 }
 function closeModal() { document.getElementById('productModal').classList.remove('open'); }
@@ -408,7 +569,25 @@ document.getElementById('productForm').addEventListener('submit', async (e) => {
     display: document.getElementById('fDisplay').value.trim(),
     specs: document.getElementById('fSpecs').value.trim(),
     description: document.getElementById('fDesc').value.trim(),
-    image: productImage
+    review_summary: document.getElementById('fReviewSummary').value.trim(),
+    pros: document.getElementById('fPros').value.trim(),
+    cons: document.getElementById('fCons').value.trim(),
+    video_url: document.getElementById('fVideoUrl').value.trim(),
+    image: productImage,
+    gallery: editorGallery
+      .filter((g) => g && g.url)
+      .slice(0, 8)
+      .map((g) => ({ url: g.url, caption: String(g.caption || '').trim().slice(0, 60) })),
+    variants: editorVariants
+      .filter((v) => Number(v.ram_gb) > 0 || Number(v.storage_gb) > 0 || String(v.label || '').trim())
+      .map((v) => ({
+        ram_gb: Math.max(0, Math.round(Number(v.ram_gb) || 0)),
+        storage_gb: Math.max(0, Math.round(Number(v.storage_gb) || 0)),
+        label: String(v.label || '').trim().slice(0, 60),
+        price_delta: Math.round(Number(v.price_delta) || 0),
+        stock: Math.max(0, Math.round(Number(v.stock) || 0)),
+        is_default: v.is_default ? 1 : 0
+      }))
   };
   if (dedVal === '1' || dedVal === '0') data.dedicated_gpu = Number(dedVal);
   try {
@@ -478,7 +657,7 @@ async function renderOrders() {
           ${o.postal_code ? `<br><small style="color:var(--muted)">کد پستی: ${esc(o.postal_code)}</small>` : ''}
           ${o.note ? `<br><small style="color:var(--muted)">یادداشت: ${esc(o.note)}</small>` : ''}
         </td>
-        <td>${(o.items || []).map((it) => `${esc(it.product_name)} ×${fa(it.quantity)}`).join('، ') || '-'}</td>
+        <td>${(o.items || []).map((it) => `${esc(it.product_name)}${it.variant_label ? ` <small style="color:var(--muted)">(${esc(it.variant_label)})</small>` : ''} ×${fa(it.quantity)}`).join('، ') || '-'}</td>
         <td><b>${fa(o.total_amount)}</b> تومان</td>
         <td>${fmtDate(o.created_at)}<br><small style="color:var(--muted)">${fmtTime(o.created_at)}</small></td>
         <td><select class="status" onchange="changeStatus(${o.id}, this.value)">${orderStatuses.map((s) => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
@@ -505,7 +684,7 @@ async function exportOrdersCsv() {
         o.address || '',
         o.postal_code || '',
         o.note || '',
-        (o.items || []).map((it) => `${it.product_name} ×${it.quantity}`).join('، '),
+        (o.items || []).map((it) => `${it.product_name}${it.variant_label ? ` (${it.variant_label})` : ''} ×${it.quantity}`).join('، '),
         o.total_amount,
         o.status,
         fmtDate(o.created_at),
@@ -592,6 +771,79 @@ async function deleteReview(id) {
     await api(`/reviews/${id}`, { method: 'DELETE' });
     showToast('نظر حذف شد');
     await Promise.all([refreshReviews(), refreshProducts()]);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+// ---------- پرسش و پاسخ فنی (Q&A) ----------
+async function refreshQuestions() {
+  const status = document.getElementById('questionStatusFilter')?.value || 'all';
+  try {
+    const data = await api('/questions/admin' + (status !== 'all' ? `?status=${encodeURIComponent(status)}` : ''));
+    const list = Array.isArray(data.items) ? data.items : [];
+    const pending = Number(data.pendingCount || 0);
+    const badge = document.getElementById('sideQuestionBadge');
+    if (badge) {
+      badge.innerText = fa(pending);
+      badge.style.display = pending > 0 ? '' : 'none';
+    }
+    const cnt = document.getElementById('questionCountTxt');
+    if (cnt) cnt.innerText = fa(list.length) + ' پرسش';
+    const wrap = document.getElementById('questionsList');
+    if (!wrap) return;
+    wrap.innerHTML = list.length
+      ? list.map((q) => `
+          <div class="qa-admin-card" data-qid="${q.id}">
+            <div class="qa-admin-head">
+              <div>
+                <b>${esc(q.product_name || '#' + q.product_id)}</b>
+                <span class="qa-admin-author">${esc(q.author_name)} · ${fmtDate(q.created_at)}</span>
+              </div>
+              <span class="pill ${reviewPill(q.status)}">${reviewLabel(q.status)}</span>
+            </div>
+            <p class="qa-admin-q">${esc(q.question)}</p>
+            <textarea class="qa-admin-ans" id="qaAns_${q.id}" rows="2" maxlength="1500" placeholder="پاسخ فنی خود را اینجا بنویسید...">${esc(q.answer || '')}</textarea>
+            <div class="qa-admin-actions">
+              <button type="button" class="act-btn qa-save-approve" onclick="saveQuestionAnswer(${q.id}, 'approved')">${svgIcon('check', 'ui-ic ui-ic-xs')}<span>ذخیره پاسخ و تایید</span></button>
+              <button type="button" class="act-btn" onclick="saveQuestionAnswer(${q.id})">${svgIcon('save', 'ui-ic ui-ic-xs')}<span>ذخیره پیش‌نویس</span></button>
+              ${q.status !== 'rejected' ? `<button type="button" class="act-btn" onclick="setQuestionStatus(${q.id}, 'rejected')"><span>رد</span></button>` : ''}
+              <button type="button" class="act-btn danger" onclick="deleteQuestion(${q.id})">${svgIcon('trash', 'ui-ic ui-ic-xs')}<span>حذف</span></button>
+            </div>
+          </div>`).join('')
+      : '<p style="text-align:center;color:var(--muted);padding:28px">پرسشی با این فیلتر پیدا نشد.</p>';
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+async function saveQuestionAnswer(id, status) {
+  const el = document.getElementById(`qaAns_${id}`);
+  const answer = el ? el.value.trim() : '';
+  const body = { answer };
+  if (status) body.status = status;
+  try {
+    await api(`/questions/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+    showToast(status === 'approved' ? 'پاسخ ذخیره و روی سایت منتشر شد' : 'پاسخ ذخیره شد');
+    await refreshQuestions();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+async function setQuestionStatus(id, status) {
+  try {
+    await api(`/questions/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+    showToast('وضعیت پرسش به‌روزرسانی شد');
+    await refreshQuestions();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+async function deleteQuestion(id) {
+  if (!confirm('حذف این پرسش قطعی است؟')) return;
+  try {
+    await api(`/questions/${id}`, { method: 'DELETE' });
+    showToast('پرسش حذف شد');
+    await refreshQuestions();
   } catch (err) {
     showToast(err.message, true);
   }
@@ -809,6 +1061,168 @@ async function saveSeoSettings() {
   }
 }
 
+// ---------- تنظیمات اقساط و فرمول سود ----------
+let instSimSelectedMonth = 12;
+
+function parseAdminMonthsList(raw) {
+  const arr = String(raw || '6,12,18,24')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/،/g, ',')
+    .split(/[\s,]+/)
+    .map((x) => Math.round(Number(x)))
+    .filter((n) => Number.isFinite(n) && n >= 1 && n <= 60);
+  const uniq = [...new Set(arr)].sort((a, b) => a - b).slice(0, 6);
+  return uniq.length ? uniq : [6, 12, 18, 24];
+}
+
+function roundToStep(val, step) {
+  const s = Number(step) || 1;
+  if (s <= 1) return Math.round(val);
+  return Math.round(val / s) * s;
+}
+
+function calcAdminInstallment(price, downPct, months, cfg) {
+  const safePrice = Math.max(0, Number(price) || 0);
+  const step = Number(cfg.rounding) || 10000;
+  const downPayment = Math.min(safePrice, Math.max(0, roundToStep((safePrice * downPct) / 100, step)));
+  const principal = Math.max(0, safePrice - downPayment);
+  const rate = Math.max(0, Number(cfg.monthlyRate) || 0) / 100;
+  const feeAmount = principal * (Math.max(0, Number(cfg.feePct) || 0) / 100);
+  let interest = 0;
+  if (cfg.formula === 'compound') {
+    const baseTotal = rate === 0
+      ? principal
+      : ((principal * (rate * Math.pow(1 + rate, months))) / (Math.pow(1 + rate, months) - 1)) * months;
+    interest = Math.max(0, baseTotal - principal);
+  } else {
+    interest = principal * rate * months;
+  }
+  const rawMonthly = months > 0 ? (principal + interest + feeAmount) / months : 0;
+  const monthly = roundToStep(rawMonthly, step);
+  const totalPayable = downPayment + monthly * months;
+  const totalProfit = Math.max(0, totalPayable - safePrice);
+  return { downPayment, principal, monthly, totalProfit, totalPayable };
+}
+
+function getInstallmentFormConfig() {
+  const minDown = Math.min(90, Math.max(0, Math.round(Number(document.getElementById('inst_minDown')?.value) || 0)));
+  const maxDown = Math.min(95, Math.max(minDown, Math.round(Number(document.getElementById('inst_maxDown')?.value) || 80)));
+  const defaultDown = Math.min(maxDown, Math.max(minDown, Math.round(Number(document.getElementById('inst_defaultDown')?.value) || 30)));
+  return {
+    enabled: !!document.getElementById('inst_enabled')?.checked,
+    formula: document.getElementById('inst_formula')?.value === 'compound' ? 'compound' : 'flat',
+    monthlyRate: Math.max(0, Number(document.getElementById('inst_monthlyRate')?.value) || 0),
+    feePct: Math.max(0, Number(document.getElementById('inst_feePct')?.value) || 0),
+    minDown,
+    maxDown,
+    defaultDown,
+    months: parseAdminMonthsList(document.getElementById('inst_monthsList')?.value),
+    minPrice: Math.max(0, Math.round(Number(document.getElementById('inst_minPrice')?.value) || 0)),
+    rounding: Number(document.getElementById('inst_rounding')?.value) || 10000,
+    note: document.getElementById('inst_note')?.value.trim() || ''
+  };
+}
+
+function updateInstallmentSimulator(syncSliderToDefault = false) {
+  const box = document.getElementById('instSimMonths');
+  if (!box) return;
+  const cfg = getInstallmentFormConfig();
+  const hint = document.getElementById('instFormulaHint');
+  if (hint) {
+    hint.textContent = cfg.formula === 'compound'
+      ? 'فرمول بانکی (PMT): قسط ماهانه بر اساس سود مرکب کاهنده محاسبه می‌شود و مبلغ سود کل نسبت به روش ساده کمتر است.'
+      : 'فرمول ساده ماهانه: سود = مبلغ تسهیلات × (درصد ماهانه ÷ ۱۰۰) × تعداد ماه‌ها. این روش رایج‌ترین فرمول بازار اقساطی است.';
+  }
+
+  const slider = document.getElementById('instSimSlider');
+  if (slider) {
+    slider.min = String(cfg.minDown);
+    slider.max = String(cfg.maxDown);
+    if (syncSliderToDefault || Number(slider.value) < cfg.minDown || Number(slider.value) > cfg.maxDown) {
+      slider.value = String(cfg.defaultDown);
+    }
+  }
+  const downPct = Number(slider?.value ?? cfg.defaultDown);
+  if (!cfg.months.includes(instSimSelectedMonth)) {
+    instSimSelectedMonth = cfg.months[1] || cfg.months[0];
+  }
+  box.innerHTML = cfg.months.map((m) => `<button type="button" class="${m === instSimSelectedMonth ? 'active' : ''}" data-m="${m}">${fa(m)} ماه</button>`).join('');
+  box.querySelectorAll('button').forEach((b) => {
+    b.addEventListener('click', () => {
+      instSimSelectedMonth = Number(b.dataset.m);
+      updateInstallmentSimulator(false);
+    });
+  });
+
+  const testPrice = Math.max(0, Number(document.getElementById('inst_testPrice')?.value) || 50000000);
+  const res = calcAdminInstallment(testPrice, downPct, instSimSelectedMonth, cfg);
+  document.getElementById('instSimDownPct').textContent = `${fa(downPct)}٪`;
+  document.getElementById('instSimMonthly').textContent = `${fa(res.monthly)} تومان`;
+  document.getElementById('instSimDownVal').textContent = `${fa(res.downPayment)} تومان`;
+  document.getElementById('instSimPrincipal').textContent = `${fa(res.principal)} تومان`;
+  document.getElementById('instSimProfit').textContent = `${fa(res.totalProfit)} تومان`;
+  document.getElementById('instSimTotal').textContent = `${fa(res.totalPayable)} تومان`;
+  document.getElementById('instSimNotePreview').textContent = cfg.enabled
+    ? (cfg.note || 'بدون توضیح اضافه')
+    : 'ماشین حساب در حال حاضر برای کاربران سایت غیرفعال است.';
+}
+
+document.getElementById('installmentForm')?.addEventListener('input', () => updateInstallmentSimulator(false));
+document.getElementById('installmentForm')?.addEventListener('change', (e) => {
+  updateInstallmentSimulator(e.target?.id === 'inst_defaultDown');
+});
+document.getElementById('inst_testPrice')?.addEventListener('input', () => updateInstallmentSimulator(false));
+document.getElementById('instSimSlider')?.addEventListener('input', () => updateInstallmentSimulator(false));
+
+async function loadInstallmentToForm() {
+  if (!document.getElementById('inst_enabled')) return;
+  try {
+    const s = await api('/settings');
+    currentSettings = s;
+    document.getElementById('inst_enabled').checked = s.installmentEnabled !== false;
+    document.getElementById('inst_formula').value = s.installmentFormula === 'compound' ? 'compound' : 'flat';
+    document.getElementById('inst_monthlyRate').value = s.installmentMonthlyRate ?? 2.5;
+    document.getElementById('inst_feePct').value = s.installmentFeePct ?? 0;
+    document.getElementById('inst_minDown').value = s.installmentMinDownPct ?? 20;
+    document.getElementById('inst_maxDown').value = s.installmentMaxDownPct ?? 80;
+    document.getElementById('inst_defaultDown').value = s.installmentDefaultDownPct ?? 30;
+    document.getElementById('inst_monthsList').value = s.installmentMonthsList || '6,12,18,24';
+    document.getElementById('inst_minPrice').value = s.installmentMinPrice ?? 0;
+    document.getElementById('inst_rounding').value = String(s.installmentRounding ?? 10000);
+    document.getElementById('inst_note').value = s.installmentNote || '';
+    updateInstallmentSimulator(true);
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function saveInstallmentSettings() {
+  const payload = {
+    installmentEnabled: document.getElementById('inst_enabled').checked,
+    installmentFormula: document.getElementById('inst_formula').value,
+    installmentMonthlyRate: Number(document.getElementById('inst_monthlyRate').value),
+    installmentFeePct: Number(document.getElementById('inst_feePct').value),
+    installmentMinDownPct: Number(document.getElementById('inst_minDown').value),
+    installmentMaxDownPct: Number(document.getElementById('inst_maxDown').value),
+    installmentDefaultDownPct: Number(document.getElementById('inst_defaultDown').value),
+    installmentMonthsList: document.getElementById('inst_monthsList').value.trim(),
+    installmentMinPrice: Number(document.getElementById('inst_minPrice').value),
+    installmentRounding: Number(document.getElementById('inst_rounding').value),
+    installmentNote: document.getElementById('inst_note').value.trim()
+  };
+  try {
+    currentSettings = await api('/settings', { method: 'PUT', body: JSON.stringify(payload) });
+    document.getElementById('inst_minDown').value = currentSettings.installmentMinDownPct;
+    document.getElementById('inst_maxDown').value = currentSettings.installmentMaxDownPct;
+    document.getElementById('inst_defaultDown').value = currentSettings.installmentDefaultDownPct;
+    document.getElementById('inst_monthsList').value = currentSettings.installmentMonthsList;
+    updateInstallmentSimulator(true);
+    showToast('تنظیمات و فرمول اقساط ذخیره و روی سایت اعمال شد');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
 // ---------- تنظیمات فروشگاه (اطلاعات تماس) ----------
 async function loadStoreSettingsToForm() {
   try {
@@ -876,3 +1290,162 @@ async function changePassword() {
     showToast(err.message, true);
   }
 }
+
+// ---------- راهنمای خرید و مقالات مقایسه‌ای ----------
+const ARTICLE_CATS_FA = {
+  guide: 'راهنمای خرید',
+  comparison: 'مقایسه تخصصی',
+  student: 'دانشجویی',
+  gaming: 'گیمینگ',
+  engineering: 'مهندسی و برنامه‌نویسی',
+  work: 'اداری و اولترابوک'
+};
+let articles = [];
+let artCoverUploaded = '';
+
+async function refreshArticles() {
+  const tb = document.getElementById('articlesTable');
+  if (!tb) return;
+  try {
+    const data = await api('/articles/admin');
+    articles = Array.isArray(data.items) ? data.items : [];
+    const cnt = document.getElementById('articleCountTxt');
+    if (cnt) cnt.innerText = `${fa(articles.length)} مقاله`;
+    tb.innerHTML = articles.length
+      ? articles.map((a) => `<tr>
+        <td><b>${esc(a.title)}</b><br><small style="color:var(--muted);direction:ltr;display:inline-block">/blog/${esc(a.slug)}</small></td>
+        <td><span class="pill cat">${esc(ARTICLE_CATS_FA[a.category] || a.category)}</span></td>
+        <td>${fa((a.product_ids || []).length)} محصول</td>
+        <td>${fa(a.read_time_min || 5)} دقیقه</td>
+        <td><span class="pill ${a.status === 'published' ? 'on' : 'off'}">${a.status === 'published' ? 'منتشرشده' : 'پیش‌نویس'}</span></td>
+        <td style="white-space:nowrap">
+          ${a.status === 'published' ? `<a class="act-btn" href="/blog/${encodeURIComponent(a.slug)}" target="_blank" rel="noopener">مشاهده</a> ` : ''}
+          <button type="button" class="act-btn" onclick="openArticleModal(${a.id})">${svgIcon('edit', 'ui-ic ui-ic-xs')}<span>ویرایش</span></button>
+          <button type="button" class="act-btn danger" onclick="deleteArticle(${a.id})">${svgIcon('trash', 'ui-ic ui-ic-xs')}<span>حذف</span></button>
+        </td>
+      </tr>`).join('')
+      : `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:28px">هنوز مقاله‌ای ثبت نشده است.</td></tr>`;
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function renderArticleProductChecks(selectedIds = []) {
+  const wrap = document.getElementById('artProductChecks');
+  if (!wrap) return;
+  const selSet = new Set(selectedIds.map(Number));
+  if (!products.length) {
+    wrap.innerHTML = '<p class="variant-empty">ابتدا محصولی ثبت کنید.</p>';
+    return;
+  }
+  wrap.innerHTML = products.map((p) => `
+    <label class="art-prod-check">
+      <input type="checkbox" value="${p.id}" ${selSet.has(p.id) ? 'checked' : ''}>
+      <span><b>${esc(p.name)}</b><small>${esc(p.brand)} · ${fa(p.price)} تومان</small></span>
+    </label>`).join('');
+}
+
+function openArticleModal(id) {
+  const set = (k, v) => { const el = document.getElementById(k); if (el) el.value = v; };
+  artCoverUploaded = '';
+  set('aCoverPreset', '');
+  const f = document.getElementById('aCoverFile');
+  if (f) f.value = '';
+  if (id) {
+    const a = articles.find((x) => x.id === id);
+    if (!a) return;
+    document.getElementById('artModalTitle').innerText = 'ویرایش مقاله راهنمای خرید';
+    set('aId', a.id);
+    set('aTitle', a.title || '');
+    set('aSlug', a.slug || '');
+    set('aCat', a.category || 'guide');
+    set('aStatus', a.status || 'published');
+    set('aAuthor', a.author_name || '');
+    set('aReadTime', a.read_time_min || 5);
+    set('aCoverUrl', a.cover_image && a.cover_image.startsWith('data:') ? '' : (a.cover_image || ''));
+    if (a.cover_image && a.cover_image.startsWith('data:')) artCoverUploaded = a.cover_image;
+    set('aExcerpt', a.excerpt || '');
+    set('aContent', a.content || '');
+    renderArticleProductChecks(a.product_ids || []);
+  } else {
+    document.getElementById('artModalTitle').innerText = 'افزودن مقاله راهنمای خرید';
+    set('aId', ''); set('aTitle', ''); set('aSlug', ''); set('aCat', 'guide'); set('aStatus', 'published');
+    set('aAuthor', 'تحریریه لپ تاپ خانه'); set('aReadTime', 5); set('aCoverUrl', '/images/rooms/student-day.webp');
+    set('aExcerpt', ''); set('aContent', '');
+    renderArticleProductChecks([]);
+  }
+  document.getElementById('articleModal').classList.add('open');
+}
+
+function closeArticleModal() {
+  document.getElementById('articleModal')?.classList.remove('open');
+}
+
+document.getElementById('articleModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeArticleModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('articleModal')?.classList.contains('open')) closeArticleModal();
+});
+document.getElementById('aCoverPreset')?.addEventListener('change', (e) => {
+  if (e.target.value) {
+    artCoverUploaded = '';
+    document.getElementById('aCoverUrl').value = e.target.value;
+  }
+});
+document.getElementById('aCoverFile')?.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    artCoverUploaded = await shrinkImage(file);
+    document.getElementById('aCoverUrl').value = '';
+    showToast('تصویر کاور بارگذاری شد');
+  } catch {
+    showToast('این فایل عکس قابل خواندن نیست', true);
+    e.target.value = '';
+  }
+});
+
+document.getElementById('articleForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('aId').value;
+  const checked = Array.from(document.querySelectorAll('#artProductChecks input[type=checkbox]:checked')).map((c) => Number(c.value));
+  const payload = {
+    title: document.getElementById('aTitle').value.trim(),
+    slug: document.getElementById('aSlug').value.trim(),
+    category: document.getElementById('aCat').value,
+    status: document.getElementById('aStatus').value,
+    author_name: document.getElementById('aAuthor').value.trim(),
+    read_time_min: Number(document.getElementById('aReadTime').value) || 5,
+    cover_image: document.getElementById('aCoverUrl').value.trim() || artCoverUploaded,
+    excerpt: document.getElementById('aExcerpt').value.trim(),
+    content: document.getElementById('aContent').value.trim(),
+    product_ids: checked
+  };
+  try {
+    if (id) {
+      await api(`/articles/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      showToast('مقاله با موفقیت ویرایش شد');
+    } else {
+      await api('/articles', { method: 'POST', body: JSON.stringify(payload) });
+      showToast('مقاله جدید منتشر شد');
+    }
+    closeArticleModal();
+    refreshArticles();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+async function deleteArticle(id) {
+  const a = articles.find((x) => x.id === id);
+  if (!a || !confirm('حذف مقاله «' + a.title + '» قطعی است؟')) return;
+  try {
+    await api(`/articles/${id}`, { method: 'DELETE' });
+    showToast('مقاله حذف شد');
+    refreshArticles();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
