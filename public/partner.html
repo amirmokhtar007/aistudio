@@ -26,6 +26,9 @@
   <symbol id="ic-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></symbol>
   <symbol id="ic-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></symbol>
   <symbol id="ic-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="ic-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="ic-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a17.5 17.5 0 0 1-3.1 4.1M6.6 6.6C4.2 8.2 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></symbol>
+  <symbol id="ic-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></symbol>
 </svg>
 
 <!-- صفحه ورود و ثبت درخواست همکاری -->
@@ -73,11 +76,19 @@
       <form id="partnerLoginForm" class="auth-form active" autocomplete="on">
         <div class="field">
           <label for="loginPhone">شماره تماس ثبت‌شده</label>
-          <input id="loginPhone" type="tel" inputmode="tel" dir="ltr" placeholder="09123456789" required autocomplete="username">
+          <input id="loginPhone" type="tel" inputmode="tel" dir="ltr" maxlength="20" placeholder="09123456789" required autocomplete="username">
         </div>
         <div class="field">
-          <label for="loginPass">رمز عبور</label>
-          <input id="loginPass" type="password" dir="ltr" placeholder="••••••••" required autocomplete="current-password">
+          <div class="field-label-row">
+            <label for="loginPass">رمز عبور</label>
+            <button type="button" class="link-btn" onclick="openForgotModal()">فراموشی رمز عبور؟</button>
+          </div>
+          <div class="pass-wrap">
+            <input id="loginPass" type="password" dir="ltr" placeholder="••••••••" required autocomplete="current-password">
+            <button type="button" class="pass-toggle" onclick="togglePass('loginPass', this)" aria-label="نمایش یا مخفی‌کردن رمز عبور">
+              <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-eye"/></svg>
+            </button>
+          </div>
         </div>
         <div id="loginMsg" class="msg-box" role="alert"></div>
         <button type="submit" class="btn btn-primary btn-block" id="loginSubmitBtn">ورود به پنل همکار</button>
@@ -98,7 +109,7 @@
         <div class="form-row-2">
           <div class="field">
             <label for="regPhone">شماره موبایل *</label>
-            <input id="regPhone" type="tel" inputmode="tel" dir="ltr" maxlength="15" required placeholder="09123456789">
+            <input id="regPhone" type="tel" inputmode="tel" dir="ltr" maxlength="20" required placeholder="09123456789">
           </div>
           <div class="field">
             <label for="regCity">شهر *</label>
@@ -111,7 +122,12 @@
         </div>
         <div class="field">
           <label for="regPass">رمز عبور دلخواه (حداقل ۸ کاراکتر) *</label>
-          <input id="regPass" type="password" dir="ltr" minlength="8" maxlength="200" required autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
+          <div class="pass-wrap">
+            <input id="regPass" type="password" dir="ltr" minlength="8" maxlength="200" required autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
+            <button type="button" class="pass-toggle" onclick="togglePass('regPass', this)" aria-label="نمایش یا مخفی‌کردن رمز عبور">
+              <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-eye"/></svg>
+            </button>
+          </div>
         </div>
         <div class="field">
           <label for="regNote">توضیح کوتاه درباره فعالیت و حجم خرید (اختیاری)</label>
@@ -283,6 +299,31 @@
       <button type="submit" class="btn btn-primary" id="coSubmitBtn">
         <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>ثبت نهایی سفارش</span>
       </button>
+    </div>
+  </form>
+</div>
+
+<!-- مودال بازیابی رمز عبور با پیامک -->
+<div id="forgotModal" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="forgotTitle">
+  <form id="forgotForm" class="modal" style="max-width:440px">
+    <div class="modal-head">
+      <h3 id="forgotTitle">بازیابی رمز عبور</h3>
+      <button type="button" class="btn btn-ghost btn-icon" onclick="closeForgotModal()" aria-label="بستن">
+        <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-x"/></svg>
+      </button>
+    </div>
+    <div class="sms-ready-box">
+      <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-message"/></svg>
+      <span>بازیابی رمز عبور از طریق کد تایید پیامکی آماده اتصال است. تا زمان فعال‌سازی سرویس پیامک سایت، برای بازنشانی سریع رمز با مدیر فروشگاه تماس بگیرید.</span>
+    </div>
+    <div class="field">
+      <label for="forgotPhone">شماره موبایل ثبت‌شده</label>
+      <input id="forgotPhone" type="tel" inputmode="tel" dir="ltr" maxlength="20" placeholder="09123456789" required>
+    </div>
+    <div id="forgotMsg" class="msg-box" style="margin-top:12px" role="alert"></div>
+    <div class="modal-actions" style="margin-top:16px">
+      <button type="button" class="btn btn-ghost" onclick="closeForgotModal()">بازگشت</button>
+      <button type="submit" class="btn btn-primary" id="forgotSubmitBtn">ارسال کد بازیابی (پیامک)</button>
     </div>
   </form>
 </div>

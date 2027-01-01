@@ -257,6 +257,35 @@ router.post('/login', loginLimiter, (req, res) => {
   });
 });
 
+// درخواست بازیابی رمز عبور همکار با پیامک (آماده اتصال به پنل پیامکی)
+const resetLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'تعداد درخواست‌های بازیابی رمز زیاد بود؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.'
+});
+
+router.post('/password-reset/request', resetLimiter, (req, res) => {
+  const b = req.body && typeof req.body === 'object' ? req.body : {};
+  const phone = normalizePhone(b.phone);
+  if (phone.length < 10 || phone.length > 15) {
+    return res.status(400).json({ error: 'شماره موبایل معتبر وارد کنید.' });
+  }
+
+  const smsConfigured = Boolean(process.env.SMS_PROVIDER && process.env.SMS_API_KEY);
+  if (!smsConfigured) {
+    return res.status(503).json({
+      error: 'سرویس پیامک هنوز روی سایت فعال نشده است. پس از فعال‌سازی سامانه پیامکی، کد بازیابی به شماره شما ارسال می‌شود؛ فعلاً برای تغییر رمز با مدیر فروشگاه هماهنگ کنید.'
+    });
+  }
+
+  // محل اتصال آینده به سرویس پیامک (OTP یک‌بارمصرف هش‌شده با تاریخ انقضا)
+  // پاسخ یکسان برای جلوگیری از افشای وجود یا عدم وجود شماره در سیستم
+  return res.json({
+    ok: true,
+    message: 'در صورت ثبت‌بودن این شماره، پیامک بازیابی رمز عبور برای شما ارسال می‌شود.'
+  });
+});
+
 // =====================================================================
 // مسیرهای اختصاصی همکاران تاییدشده (نیاز به توکن همکار)
 // =====================================================================
@@ -513,6 +542,21 @@ router.patch('/admin/:id', requireAuth, (req, res) => {
   `).run(nextStatus, nextTierId, adminNote, id);
 
   res.json({ ok: true, id, status: nextStatus, tier_id: nextTierId, admin_note: adminNote });
+});
+
+router.patch('/admin/:id/password', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'شناسه همکار نامعتبر است.' });
+  const existing = db.prepare('SELECT id FROM partners WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'همکار پیدا نشد.' });
+
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (password.length < 8 || password.length > 200) {
+    return res.status(400).json({ error: 'رمز عبور جدید باید حداقل ۸ کاراکتر باشد.' });
+  }
+  const hash = bcrypt.hashSync(password, 10);
+  db.prepare("UPDATE partners SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(hash, id);
+  res.json({ ok: true });
 });
 
 router.delete('/admin/:id', requireAuth, (req, res) => {

@@ -765,6 +765,21 @@
     </div>
   </div>
 </div>
+<div class="modal-bg" id="partnerPassModal">
+  <form class="modal" id="partnerPassForm" style="max-width:420px">
+    <h3 id="partnerPassTitle" style="margin-top:0">تغییر رمز عبور همکار</h3>
+    <input type="hidden" id="ppPartnerId">
+    <p class="small-note" id="partnerPassSub" style="margin-top:0"></p>
+    <div class="field">
+      <label for="ppNewPassword">رمز عبور جدید (حداقل ۸ کاراکتر)</label>
+      <input id="ppNewPassword" type="password" dir="ltr" minlength="8" maxlength="200" required autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" type="submit"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-lock"/></svg><span>ثبت رمز جدید</span></button>
+      <button class="btn btn-ghost" type="button" onclick="closePartnerPassModal()">انصراف</button>
+    </div>
+  </form>
+</div>
 <div id="toast"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>انجام شد</span></div>
 
 <script src="js/admin.js"></script>

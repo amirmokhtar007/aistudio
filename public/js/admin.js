@@ -137,6 +137,7 @@ function logout() {
   closeModal();
   closeArticleModal();
   closeBulkModal();
+  closePartnerPassModal();
   const rBadge = document.getElementById('sideReviewBadge');
   if (rBadge) rBadge.style.display = 'none';
   const qBadge = document.getElementById('sideQuestionBadge');
@@ -1979,6 +1980,7 @@ function renderPartnersList() {
         ${p.status === 'approved' ? `<button type="button" class="act-btn" data-p-act="save" data-p-id="${p.id}">${svgIcon('save', 'ui-ic ui-ic-xs')}<span>ذخیره سطح</span></button>` : ''}
         ${p.status === 'approved' ? `<button type="button" class="act-btn" data-p-act="suspended" data-p-id="${p.id}">تعلیق</button>` : ''}
         ${p.status === 'pending' ? `<button type="button" class="act-btn danger" data-p-act="rejected" data-p-id="${p.id}">رد درخواست</button>` : ''}
+        <button type="button" class="act-btn" data-p-pass="${p.id}">${svgIcon('lock', 'ui-ic ui-ic-xs')}<span>تغییر رمز</span></button>
         <button type="button" class="act-btn danger" data-p-del="${p.id}">${svgIcon('trash', 'ui-ic ui-ic-xs')}<span>حذف</span></button>
       </div>
     </div>`).join('');
@@ -1990,10 +1992,55 @@ function renderPartnersList() {
       savePartnerRow(id, act === 'save' ? undefined : act);
     });
   });
+  wrap.querySelectorAll('[data-p-pass]').forEach((btn) => {
+    btn.addEventListener('click', () => openPartnerPassModal(Number(btn.dataset.pPass)));
+  });
   wrap.querySelectorAll('[data-p-del]').forEach((btn) => {
     btn.addEventListener('click', () => deletePartner(Number(btn.dataset.pDel)));
   });
 }
+
+function openPartnerPassModal(id) {
+  const p = partnersList.find((x) => x.id === id);
+  if (!p) return;
+  document.getElementById('ppPartnerId').value = String(p.id);
+  document.getElementById('partnerPassSub').innerText = `تنظیم رمز عبور جدید برای «${p.store_name}» (${p.phone})`;
+  document.getElementById('ppNewPassword').value = '';
+  document.getElementById('partnerPassModal')?.classList.add('open');
+  document.getElementById('ppNewPassword')?.focus();
+}
+
+function closePartnerPassModal() {
+  document.getElementById('partnerPassModal')?.classList.remove('open');
+  const inp = document.getElementById('ppNewPassword');
+  if (inp) inp.value = '';
+}
+
+document.getElementById('partnerPassModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closePartnerPassModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('partnerPassModal')?.classList.contains('open')) closePartnerPassModal();
+});
+document.getElementById('partnerPassForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = Number(document.getElementById('ppPartnerId').value);
+  const password = document.getElementById('ppNewPassword').value;
+  if (!id || password.length < 8) {
+    showToast('رمز عبور جدید باید حداقل ۸ کاراکتر باشد', true);
+    return;
+  }
+  try {
+    await api(`/partners/admin/${id}/password`, {
+      method: 'PATCH',
+      body: JSON.stringify({ password })
+    });
+    closePartnerPassModal();
+    showToast('رمز عبور همکار با موفقیت تغییر یافت');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
 
 async function savePartnerRow(id, nextStatus) {
   const tierEl = document.querySelector(`[data-p-tier="${id}"]`);

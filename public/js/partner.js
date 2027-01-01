@@ -164,9 +164,61 @@ document.getElementById('partnerRegisterForm')?.addEventListener('submit', async
       skipAuth: true
     });
     setMsg('regMsg', data.message || 'درخواست همکاری شما با موفقیت ثبت شد.', 'ok');
+    document.getElementById('loginPhone').value = payload.phone;
     document.getElementById('partnerRegisterForm').reset();
   } catch (err) {
     setMsg('regMsg', err.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function togglePass(inputId, btn) {
+  const inp = document.getElementById(inputId);
+  if (!inp) return;
+  const isPass = inp.type === 'password';
+  inp.type = isPass ? 'text' : 'password';
+  const use = btn?.querySelector('use');
+  if (use) use.setAttribute('href', isPass ? '#ic-eye-off' : '#ic-eye');
+}
+
+function openForgotModal() {
+  setMsg('forgotMsg', '', '');
+  const loginPhone = document.getElementById('loginPhone')?.value?.trim() || '';
+  const fp = document.getElementById('forgotPhone');
+  if (fp && loginPhone) fp.value = loginPhone;
+  document.getElementById('forgotModal')?.classList.add('open');
+  if (fp) fp.focus();
+}
+
+function closeForgotModal() {
+  document.getElementById('forgotModal')?.classList.remove('open');
+}
+
+document.getElementById('forgotModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeForgotModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('forgotModal')?.classList.contains('open')) {
+    closeForgotModal();
+  }
+});
+
+document.getElementById('forgotForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  setMsg('forgotMsg', '', '');
+  const phone = enDigits(document.getElementById('forgotPhone').value).trim();
+  const btn = document.getElementById('forgotSubmitBtn');
+  btn.disabled = true;
+  try {
+    const data = await api('/password-reset/request', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+      skipAuth: true
+    });
+    setMsg('forgotMsg', data.message || 'درخواست ارسال شد.', 'ok');
+  } catch (err) {
+    setMsg('forgotMsg', err.message, 'err');
   } finally {
     btn.disabled = false;
   }
