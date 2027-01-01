@@ -136,6 +136,7 @@ function logout() {
   try { localStorage.removeItem('lk_admin_token'); } catch (e) {}
   closeModal();
   closeArticleModal();
+  closeBulkModal();
   const rBadge = document.getElementById('sideReviewBadge');
   if (rBadge) rBadge.style.display = 'none';
   const qBadge = document.getElementById('sideQuestionBadge');
@@ -340,7 +341,7 @@ function renderProducts() {
   const list = products.filter((p) => {
     if (cat !== 'all' && p.category !== cat) return false;
     if (!q) return true;
-    const hay = `${p.name || ''} ${p.brand || ''} ${p.specs || ''} ${p.cpu || ''} ${p.gpu || ''} ${p.display || ''}`.toLowerCase();
+    const hay = `${p.sku || ''} ${p.name || ''} ${p.brand || ''} ${p.specs || ''} ${p.cpu || ''} ${p.gpu || ''} ${p.display || ''}`.toLowerCase();
     return hay.includes(q);
   });
   document.getElementById('prodCountTxt').innerText = fa(list.length) + ' محصول';
@@ -352,8 +353,9 @@ function renderProducts() {
         const vCount = Array.isArray(p.variants) ? p.variants.length : 0;
         const gCount = Array.isArray(p.gallery) ? p.gallery.length : 0;
         const vNote = (vCount ? ` | ${fa(vCount)} کانفیگ` : '') + (gCount ? ` | ${fa(gCount + (p.image ? 1 : 0))} تصویر` : '');
+        const skuNote = p.sku ? ` · کد: ${esc(p.sku)}` : '';
         return `<tr>
-        <td><div class="prod-cell">${thumb}<div><b>${esc(p.name)}</b><br><small style="color:var(--muted)">${esc(p.brand)} | ${esc(adminSpecSummary(p))}${vNote}</small></div></div></td>
+        <td><div class="prod-cell">${thumb}<div><b>${esc(p.name)}</b><br><small style="color:var(--muted)">${esc(p.brand)}${skuNote} | ${esc(adminSpecSummary(p))}${vNote}</small></div></div></td>
         <td><span class="pill cat">${esc(catNames[p.category] || p.category || '')}</span></td>
         <td><b>${fa(p.price)}</b> تومان${p.old_price && p.old_price > p.price ? `<br><small style="color:var(--muted);text-decoration:line-through">${fa(p.old_price)}</small>` : ''}</td>
         <td>${p.stock <= 3 ? `<span class="pill off">${fa(p.stock)} عدد (کم)</span>` : fa(p.stock) + ' عدد'}</td>
@@ -498,7 +500,7 @@ function openProductModal(id) {
     const p = products.find((x) => x.id === id);
     if (!p) return;
     document.getElementById('modalTitle').innerText = 'ویرایش محصول';
-    set('fId', p.id); set('fName', p.name); set('fBrand', p.brand); set('fCat', p.category);
+    set('fId', p.id); set('fSku', p.sku || ''); set('fName', p.name); set('fBrand', p.brand); set('fCat', p.category);
     set('fEmoji', p.emoji || ''); set('fPrice', p.price); set('fOld', p.old_price || '');
     set('fStock', p.stock); set('fStatus', p.status);
     set('fCpu', p.cpu || ''); set('fGpu', p.gpu || '');
@@ -526,7 +528,7 @@ function openProductModal(id) {
       : [];
   } else {
     document.getElementById('modalTitle').innerText = 'افزودن محصول جدید';
-    set('fId', ''); set('fName', ''); set('fBrand', ''); set('fCat', 'gaming'); set('fEmoji', '💻'); set('fPrice', '');
+    set('fId', ''); set('fSku', ''); set('fName', ''); set('fBrand', ''); set('fCat', 'gaming'); set('fEmoji', '💻'); set('fPrice', '');
     set('fOld', ''); set('fStock', 10); set('fStatus', 'on');
     set('fCpu', ''); set('fGpu', ''); set('fDedicatedGpu', 'auto');
     set('fRam', ''); set('fStorage', ''); set('fWeight', ''); set('fDisplay', '');
@@ -559,6 +561,7 @@ document.getElementById('productForm').addEventListener('submit', async (e) => {
   const rawStorage = document.getElementById('fStorage').value.trim();
   const rawWeight = document.getElementById('fWeight').value.trim();
   const data = {
+    sku: document.getElementById('fSku').value.trim(),
     name: document.getElementById('fName').value.trim(),
     brand: document.getElementById('fBrand').value.trim(),
     category: document.getElementById('fCat').value,
@@ -1503,4 +1506,265 @@ async function deleteArticle(id) {
     showToast(err.message, true);
   }
 }
+
+// ---------- ورود گروهی CSV و پوشه عکس‌ها (ZIP) ----------
+let bulkCsvFileObj = null;
+let bulkZipFileObj = null;
+let bulkLastImportedIds = [];
+
+async function apiBlobDownload(path, fallbackFileName) {
+  const headers = {};
+  if (TOKEN) headers.Authorization = 'Bearer ' + TOKEN;
+  const res = await fetch(API + path, { headers });
+  if (res.status === 401) {
+    logout();
+    throw new Error('نشست شما منقضی شده، دوباره وارد شوید.');
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'دانلود فایل ناموفق بود.');
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fallbackFileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2500);
+}
+
+async function apiUpload(path, formData) {
+  const headers = {};
+  if (TOKEN) headers.Authorization = 'Bearer ' + TOKEN;
+  const res = await fetch(API + path, { method: 'POST', headers, body: formData });
+  if (res.status === 401) {
+    logout();
+    throw new Error('نشست شما منقضی شده، دوباره وارد شوید.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'خطا در پردازش فایل');
+  return data;
+}
+
+function openBulkModal(tab = 'csv') {
+  const modal = document.getElementById('bulkModal');
+  if (!modal) return;
+  switchBulkTab(tab);
+  const lastBtn = document.getElementById('bulkDownloadLastBtn');
+  if (lastBtn) lastBtn.style.display = bulkLastImportedIds.length ? '' : 'none';
+  modal.classList.add('open');
+}
+
+function closeBulkModal() {
+  document.getElementById('bulkModal')?.classList.remove('open');
+}
+
+function switchBulkTab(tab) {
+  const map = { csv: 'bulkPaneCsv', folders: 'bulkPaneFolders', photos: 'bulkPanePhotos' };
+  document.querySelectorAll('.bulk-tab').forEach((b) => b.classList.toggle('active', b.dataset.btab === tab));
+  Object.entries(map).forEach(([k, id]) => {
+    document.getElementById(id)?.classList.toggle('active', k === tab);
+  });
+}
+
+document.getElementById('bulkModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeBulkModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && document.getElementById('bulkModal')?.classList.contains('open')) closeBulkModal();
+});
+
+async function downloadCsvTemplate() {
+  try {
+    await apiBlobDownload('/bulk/template', 'products-template.csv');
+    showToast('قالب آماده CSV دانلود شد');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function downloadFoldersZip(onlyLastImported = false) {
+  try {
+    let url = '/bulk/folders-zip';
+    if (onlyLastImported && bulkLastImportedIds.length) {
+      url += '?ids=' + encodeURIComponent(bulkLastImportedIds.join(','));
+    }
+    await apiBlobDownload(url, 'laptop-photo-folders.zip');
+    showToast('پوشه ZIP محصولات دانلود شد');
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function setupDropZone(zoneId, onFile) {
+  const zone = document.getElementById(zoneId);
+  if (!zone) return;
+  ['dragenter', 'dragover'].forEach((ev) => {
+    zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('dragover'); });
+  });
+  ['dragleave', 'drop'].forEach((ev) => {
+    zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('dragover'); });
+  });
+  zone.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) onFile(file);
+  });
+}
+
+async function handleBulkCsvFile(file) {
+  bulkCsvFileObj = file;
+  document.getElementById('bulkCsvFileName').innerText = file.name;
+  document.getElementById('bulkCsvDoneBox').style.display = 'none';
+  const wrap = document.getElementById('bulkCsvPreviewWrap');
+  const stats = document.getElementById('bulkCsvStats');
+  const tbody = document.getElementById('bulkCsvTable');
+  const btn = document.getElementById('bulkCsvImportBtn');
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const data = await apiUpload('/bulk/csv/preview', fd);
+    wrap.style.display = '';
+    stats.innerHTML = `
+      <span class="bulk-stat">کل ردیف‌ها: ${fa(data.totalRows)}</span>
+      <span class="bulk-stat ok">جدید: ${fa(data.createCount)}</span>
+      <span class="bulk-stat warn">تکراری (قابل به‌روزرسانی): ${fa(data.updateCount)}</span>
+      ${data.errorCount ? `<span class="bulk-stat err">خطادار: ${fa(data.errorCount)}</span>` : ''}`;
+    tbody.innerHTML = data.rows.map((r) => {
+      let badge = '';
+      if (r.action === 'error') badge = `<span class="pill off">خطا: ${esc(r.errors.join('، '))}</span>`;
+      else if (r.action === 'update') badge = `<span class="pill cat">تکراری (ID ${fa(r.existingId)})</span>`;
+      else badge = `<span class="pill on">جدید</span>`;
+      const warn = r.warnings?.length ? `<br><small style="color:var(--amber)">${esc(r.warnings.join('، '))}</small>` : '';
+      return `<tr>
+        <td>${fa(r.rowNum)}</td>
+        <td dir="ltr">${esc(r.data.sku || '—')}</td>
+        <td><b>${esc(r.data.name || '—')}</b><br><small style="color:var(--muted)">${esc(r.data.brand || '')}</small>${warn}</td>
+        <td>${fa(r.data.price)} تومان</td>
+        <td>${badge}</td>
+      </tr>`;
+    }).join('');
+    btn.disabled = data.validCount === 0;
+  } catch (err) {
+    wrap.style.display = 'none';
+    bulkCsvFileObj = null;
+    document.getElementById('bulkCsvFileName').innerText = 'فایل CSV را اینجا بکشید یا کلیک کنید';
+    showToast(err.message, true);
+  }
+}
+
+async function submitBulkCsvImport() {
+  if (!bulkCsvFileObj) return;
+  const btn = document.getElementById('bulkCsvImportBtn');
+  btn.disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append('file', bulkCsvFileObj);
+    fd.append('duplicateMode', document.getElementById('bulkDuplicateMode').value);
+    const res = await apiUpload('/bulk/csv/import', fd);
+    bulkLastImportedIds = (res.products || []).map((p) => p.id);
+    const lastBtn = document.getElementById('bulkDownloadLastBtn');
+    if (lastBtn) lastBtn.style.display = bulkLastImportedIds.length ? '' : 'none';
+
+    const doneBox = document.getElementById('bulkCsvDoneBox');
+    const folderRows = (res.products || []).slice(0, 60).map((p) => `<code>${esc(p.folderName)}</code>`).join('');
+    doneBox.innerHTML = `
+      <h4>ورود گروهی با موفقیت انجام شد</h4>
+      <p>${fa(res.createdCount)} محصول جدید ساخته شد${res.updatedCount ? `، ${fa(res.updatedCount)} محصول به‌روزرسانی شد` : ''}${res.skippedCount ? `، ${fa(res.skippedCount)} ردیف رد شد` : ''}${res.errorCount ? ` و ${fa(res.errorCount)} ردیف خطا داشت` : ''}.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${bulkLastImportedIds.length ? `<button type="button" class="btn btn-primary btn-auto" onclick="downloadFoldersZip(true)">${svgIcon('folder', 'ui-ic ui-ic-sm')}<span>دانلود پوشه عکس همین محصولات (ZIP)</span></button>` : ''}
+        <button type="button" class="btn btn-ghost" onclick="switchBulkTab('photos')">رفتن به آپلود پوشه عکس‌ها</button>
+      </div>
+      ${folderRows ? `<div class="bulk-folders-list">${folderRows}</div>` : ''}`;
+    doneBox.style.display = '';
+    document.getElementById('bulkCsvPreviewWrap').style.display = 'none';
+    showToast('محصولات با موفقیت ثبت شدند');
+    await Promise.all([refreshProducts(), loadStats()]);
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleBulkZipFile(file) {
+  bulkZipFileObj = file;
+  document.getElementById('bulkZipFileName').innerText = file.name;
+  document.getElementById('bulkZipDoneBox').style.display = 'none';
+  const wrap = document.getElementById('bulkZipPreviewWrap');
+  const stats = document.getElementById('bulkZipStats');
+  const tbody = document.getElementById('bulkZipTable');
+  const warnBox = document.getElementById('bulkZipWarnings');
+  const btn = document.getElementById('bulkZipImportBtn');
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    const data = await apiUpload('/bulk/photos/preview', fd);
+    wrap.style.display = '';
+    stats.innerHTML = `
+      <span class="bulk-stat ok">پوشه‌های منطبق: ${fa(data.matched.length)}</span>
+      <span class="bulk-stat">مجموع عکس‌های معتبر: ${fa(data.totalMatchedImages)}</span>
+      ${data.unmatched.length ? `<span class="bulk-stat warn">بدون تطابق: ${fa(data.unmatched.length)}</span>` : ''}
+      ${data.ignoredCount ? `<span class="bulk-stat err">فایل نادیده‌گرفته‌شده: ${fa(data.ignoredCount)}</span>` : ''}`;
+    tbody.innerHTML = data.matched.length
+      ? data.matched.map((m) => `<tr>
+          <td dir="ltr">${esc(m.folderName)}</td>
+          <td><b>${esc(m.productName)}</b>${m.sku ? ` <small style="color:var(--muted)">(${esc(m.sku)})</small>` : ''}</td>
+          <td dir="ltr">${esc(m.mainFile)}</td>
+          <td>${fa(m.galleryCount)} تصویر${m.extraDropped ? ` <small style="color:var(--amber)">(+${fa(m.extraDropped)} اضافه)</small>` : ''}</td>
+        </tr>`).join('')
+      : `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px">هیچ پوشه‌ای با محصولات فروشگاه مطابقت نداشت.</td></tr>`;
+
+    const warns = [];
+    if (data.unmatched.length) warns.push('پوشه‌های بدون تطابق: ' + data.unmatched.map((u) => u.folderName).join('، '));
+    if (data.ignoredCount) warns.push(`${fa(data.ignoredCount)} فایل نامعتبر یا حجیم‌تر از ۳ مگابایت نادیده گرفته شد.`);
+    warnBox.innerText = warns.join(' | ');
+    btn.disabled = data.matched.length === 0;
+  } catch (err) {
+    wrap.style.display = 'none';
+    bulkZipFileObj = null;
+    document.getElementById('bulkZipFileName').innerText = 'فایل ZIP پوشه‌های عکس را اینجا بکشید یا کلیک کنید';
+    showToast(err.message, true);
+  }
+}
+
+async function submitBulkZipImport() {
+  if (!bulkZipFileObj) return;
+  const btn = document.getElementById('bulkZipImportBtn');
+  btn.disabled = true;
+  try {
+    const fd = new FormData();
+    fd.append('file', bulkZipFileObj);
+    fd.append('galleryMode', document.getElementById('bulkGalleryMode').value);
+    const res = await apiUpload('/bulk/photos/import', fd);
+    const doneBox = document.getElementById('bulkZipDoneBox');
+    doneBox.innerHTML = `
+      <h4>عکس‌ها با موفقیت به محصولات متصل شدند</h4>
+      <p>برای ${fa(res.updatedProducts)} محصول مجموعاً ${fa(res.totalImagesSaved)} تصویر ذخیره و متصل شد.${res.unmatched?.length ? ` (${fa(res.unmatched.length)} پوشه بدون تطابق رد شد.)` : ''}</p>`;
+    doneBox.style.display = '';
+    document.getElementById('bulkZipPreviewWrap').style.display = 'none';
+    bulkZipFileObj = null;
+    document.getElementById('bulkZipFile').value = '';
+    document.getElementById('bulkZipFileName').innerText = 'فایل ZIP پوشه‌های عکس را اینجا بکشید یا کلیک کنید';
+    showToast('عکس‌های محصولات با موفقیت ذخیره شدند');
+    await refreshProducts();
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+document.getElementById('bulkCsvFile')?.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (file) handleBulkCsvFile(file);
+});
+document.getElementById('bulkZipFile')?.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (file) handleBulkZipFile(file);
+});
+setupDropZone('bulkCsvDrop', handleBulkCsvFile);
+setupDropZone('bulkZipDrop', handleBulkZipFile);
+
 

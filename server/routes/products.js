@@ -6,7 +6,7 @@ const requireAuth = require('../middleware/auth');
 const router = express.Router();
 
 // ستون‌های قابل نمایش در مسیرهای عمومی (بدون افشای ستون‌های داخلی احتمالی آینده)
-const PUBLIC_COLUMNS = 'id, name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, review_summary, pros, cons, video_url, rate, image, created_at, updated_at';
+const PUBLIC_COLUMNS = 'id, sku, name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, review_summary, pros, cons, video_url, rate, image, created_at, updated_at';
 
 const CATEGORIES = ['gaming', 'work', 'ultrabook', 'student', 'engineering'];
 const STATUSES = ['on', 'off'];
@@ -188,8 +188,17 @@ function buildSpecsSummary({ cpu, gpu, ram_gb, storage_gb, display, weight_kg })
   return parts.join(' | ').slice(0, 1000);
 }
 
-// عکس فقط به‌صورت data URL از نوع JPEG/PNG/WebP پذیرفته می‌شود
-const validImage = (v) => v === '' || (typeof v === 'string' && v.length < 900000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(v));
+// عکس به‌صورت data URL (JPEG/PNG/WebP)، مسیر محلی امن /images/... یا لینک https:// پذیرفته می‌شود
+const validImage = (v) => {
+  if (v === '') return true;
+  if (typeof v !== 'string') return false;
+  const s = v.trim();
+  if (!s) return true;
+  if (s.length < 900000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(s)) return true;
+  if (s.length <= 500 && !s.includes('..') && /^\/images\/[A-Za-z0-9_\-/]+\.(webp|jpg|jpeg|png)$/i.test(s)) return true;
+  if (s.length <= 500 && /^https:\/\/[^\s<>"]+$/i.test(s)) return true;
+  return false;
+};
 router.use((req, res, next) => {
   const img = req.body && req.body.image;
   if (img !== undefined && !validImage(img)) return res.status(400).json({ error: 'عکس نامعتبر یا خیلی بزرگ است.' });
@@ -217,6 +226,8 @@ function floatField(raw, { min, max, fallback, decimals = 2 }) {
 function parseProductInput(input, existing) {
   const b = input && typeof input === 'object' ? input : {};
   const pick = (key) => (b[key] !== undefined ? b[key] : existing ? existing[key] : undefined);
+
+  const sku = String(pick('sku') ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60);
 
   const name = String(pick('name') ?? '').trim();
   if (!name) return { error: 'نام محصول الزامی است.' };
@@ -309,11 +320,11 @@ function parseProductInput(input, existing) {
   const video_url = String(pick('video_url') ?? '').trim();
   if (!isSafeVideoUrl(video_url)) return { error: 'لینک ویدیوی بررسی باید با http:// یا https:// شروع شود.' };
 
-  const image = pick('image') || '';
+  const image = typeof pick('image') === 'string' ? pick('image').trim() : '';
 
   return {
     value: {
-      name, brand, category, status, price, old_price: oldPrice, stock, rate, emoji,
+      sku, name, brand, category, status, price, old_price: oldPrice, stock, rate, emoji,
       specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu,
       description, review_summary, pros, cons, video_url, image
     }
@@ -373,9 +384,9 @@ router.get('/', (req, res) => {
     params.push(Math.floor(maxPrice));
   }
   if (search) {
-    sql += ' AND (name LIKE ? OR brand LIKE ? OR specs LIKE ? OR cpu LIKE ? OR gpu LIKE ? OR display LIKE ?)';
+    sql += ' AND (name LIKE ? OR brand LIKE ? OR sku LIKE ? OR specs LIKE ? OR cpu LIKE ? OR gpu LIKE ? OR display LIKE ?)';
     const q = `%${search}%`;
-    params.push(q, q, q, q, q, q);
+    params.push(q, q, q, q, q, q, q);
   }
 
   if (sort === 'cheap') sql += ' ORDER BY price ASC';
@@ -411,8 +422,8 @@ router.post('/', requireAuth, (req, res) => {
 
   const newId = db.transaction(() => {
     const info = db.prepare(`
-      INSERT INTO products (name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, review_summary, pros, cons, video_url, rate, image)
-      VALUES (@name, @brand, @category, @price, @old_price, @stock, @status, @emoji, @specs, @cpu, @gpu, @ram_gb, @storage_gb, @display, @weight_kg, @dedicated_gpu, @description, @review_summary, @pros, @cons, @video_url, @rate, @image)
+      INSERT INTO products (sku, name, brand, category, price, old_price, stock, status, emoji, specs, cpu, gpu, ram_gb, storage_gb, display, weight_kg, dedicated_gpu, description, review_summary, pros, cons, video_url, rate, image)
+      VALUES (@sku, @name, @brand, @category, @price, @old_price, @stock, @status, @emoji, @specs, @cpu, @gpu, @ram_gb, @storage_gb, @display, @weight_kg, @dedicated_gpu, @description, @review_summary, @pros, @cons, @video_url, @rate, @image)
     `).run(v);
     if (!vParsed.omitted) replaceProductVariants(info.lastInsertRowid, vParsed.value);
     if (!gParsed.omitted) replaceProductGallery(info.lastInsertRowid, gParsed.value);
@@ -440,7 +451,7 @@ router.put('/:id', requireAuth, (req, res) => {
   db.transaction(() => {
     db.prepare(`
       UPDATE products SET
-        name = @name, brand = @brand, category = @category, price = @price,
+        sku = @sku, name = @name, brand = @brand, category = @category, price = @price,
         old_price = @old_price, stock = @stock, status = @status, emoji = @emoji,
         specs = @specs, cpu = @cpu, gpu = @gpu, ram_gb = @ram_gb, storage_gb = @storage_gb,
         display = @display, weight_kg = @weight_kg, dedicated_gpu = @dedicated_gpu,

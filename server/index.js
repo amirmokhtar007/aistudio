@@ -17,6 +17,7 @@ const statsRoutes = require('./routes/stats');
 const reviewRoutes = require('./routes/reviews');
 const questionRoutes = require('./routes/questions');
 const articleRoutes = require('./routes/articles');
+const bulkRoutes = require('./routes/bulk');
 
 // کلید امضای توکن ورود: در production کلید پیش‌فرض/کوتاه پذیرفته نمی‌شود
 const DEFAULT_SECRET = 'change-this-secret-key-before-deploy';
@@ -52,6 +53,7 @@ app.use('/api/stats', statsRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/questions', questionRoutes);
 app.use('/api/articles', articleRoutes);
+app.use('/api/bulk', bulkRoutes);
 
 // مسیر ناشناخته‌ی API باید JSON برگرداند، نه صفحه‌ی HTML
 app.all('/api/*', (req, res) => {

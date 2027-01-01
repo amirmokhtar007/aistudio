@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS admins (
 
 CREATE TABLE IF NOT EXISTS products (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  sku           TEXT NOT NULL DEFAULT '',
   name          TEXT NOT NULL,
   brand         TEXT NOT NULL,
   category      TEXT NOT NULL,          -- gaming | work | ultrabook | student | engineering
@@ -247,6 +248,7 @@ if (!prodCols.includes('review_summary')) db.exec("ALTER TABLE products ADD COLU
 if (!prodCols.includes('pros')) db.exec("ALTER TABLE products ADD COLUMN pros TEXT NOT NULL DEFAULT ''");
 if (!prodCols.includes('cons')) db.exec("ALTER TABLE products ADD COLUMN cons TEXT NOT NULL DEFAULT ''");
 if (!prodCols.includes('video_url')) db.exec("ALTER TABLE products ADD COLUMN video_url TEXT NOT NULL DEFAULT ''");
+if (!prodCols.includes('sku')) db.exec("ALTER TABLE products ADD COLUMN sku TEXT NOT NULL DEFAULT ''");
 
 // پرکردن یک‌باره مشخصات فنی تفکیک‌شده برای محصولات نمونه قبلی
 const SPEC_BACKFILL = [

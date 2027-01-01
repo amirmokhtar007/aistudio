@@ -43,6 +43,8 @@
   <symbol id="ic-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
   <symbol id="ic-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
   <symbol id="ic-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+  <symbol id="ic-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></symbol>
+  <symbol id="ic-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
 </svg>
 
 <div id="loginPage">
@@ -114,7 +116,13 @@
 
     <section id="productsPage" class="page">
       <div class="panel">
-        <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-bag"/></svg>مدیریت محصولات</h3><button type="button" class="btn btn-primary btn-auto" onclick="openProductModal()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-plus"/></svg><span>محصول جدید</span></button></div>
+        <div class="panel-head">
+          <h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-bag"/></svg>مدیریت محصولات</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-ghost" onclick="openBulkModal()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-upload"/></svg><span>ورود گروهی و پوشه عکس</span></button>
+            <button type="button" class="btn btn-primary btn-auto" onclick="openProductModal()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-plus"/></svg><span>محصول جدید</span></button>
+          </div>
+        </div>
         <div class="toolbar">
           <input id="prodSearch" type="search" placeholder="جستجوی نام یا برند..." oninput="renderProducts()">
           <select id="prodCatFilter" onchange="renderProducts()"><option value="all">همه دسته‌ها</option><option value="gaming">گیمینگ</option><option value="work">اداری و حرفه‌ای</option><option value="engineering">مهندسی</option><option value="ultrabook">اولترابوک</option><option value="student">دانشجویی</option></select>
@@ -479,6 +487,7 @@
     <div class="form-grid">
       <div class="field"><label>نام محصول *</label><input id="fName" required></div>
       <div class="field"><label>برند *</label><input id="fBrand" required></div>
+      <div class="field"><label>کد محصول (SKU - اختیاری)</label><input id="fSku" maxlength="60" dir="ltr" placeholder="LP-101"></div>
       <div class="field"><label>دسته‌بندی</label><select id="fCat"><option value="gaming">گیمینگ</option><option value="work">اداری و حرفه‌ای</option><option value="engineering">مهندسی</option><option value="ultrabook">اولترابوک</option><option value="student">دانشجویی</option></select></div>
       <div class="field"><label>ایموجی</label><input id="fEmoji" maxlength="4"></div>
       <div class="field"><label>قیمت (تومان) *</label><input id="fPrice" type="number" min="0" required></div>
@@ -564,6 +573,127 @@
     </div>
     <div class="modal-actions"><button class="btn btn-primary" type="submit"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>ذخیره مقاله</span></button><button class="btn btn-ghost" type="button" onclick="closeArticleModal()">انصراف</button></div>
   </form>
+</div>
+<div class="modal-bg" id="bulkModal">
+  <div class="modal bulk-modal" role="dialog" aria-modal="true" aria-labelledby="bulkModalTitle">
+    <div class="bulk-head">
+      <div>
+        <h3 id="bulkModalTitle" style="margin:0">ورود گروهی محصولات و پوشه عکس‌ها</h3>
+        <p class="small-note" style="margin:4px 0 0">ابتدا فایل CSV را وارد کنید، سپس پوشه ZIP اختصاصی هر لپ‌تاپ را دانلود و پس از ریختن عکس‌ها دوباره آپلود نمایید.</p>
+      </div>
+      <button type="button" class="act-btn" onclick="closeBulkModal()" aria-label="بستن">بستن</button>
+    </div>
+
+    <div class="bulk-tabs" role="tablist">
+      <button type="button" class="bulk-tab active" data-btab="csv" onclick="switchBulkTab('csv')">
+        <svg class="ui-ic ui-ic-xs" aria-hidden="true"><use href="#ic-upload"/></svg><span>۱. ورود CSV</span>
+      </button>
+      <button type="button" class="bulk-tab" data-btab="folders" onclick="switchBulkTab('folders')">
+        <svg class="ui-ic ui-ic-xs" aria-hidden="true"><use href="#ic-folder"/></svg><span>۲. دانلود پوشه عکس</span>
+      </button>
+      <button type="button" class="bulk-tab" data-btab="photos" onclick="switchBulkTab('photos')">
+        <svg class="ui-ic ui-ic-xs" aria-hidden="true"><use href="#ic-download"/></svg><span>۳. آپلود عکس‌ها (ZIP)</span>
+      </button>
+    </div>
+
+    <div id="bulkPaneCsv" class="bulk-pane active">
+      <div class="bulk-bar">
+        <button type="button" class="btn btn-ghost" onclick="downloadCsvTemplate()">
+          <svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-download"/></svg><span>دانلود قالب آماده CSV</span>
+        </button>
+        <div class="field" style="min-width:220px;margin:0">
+          <label for="bulkDuplicateMode" style="margin-bottom:4px">رفتار با محصولات تکراری (هم‌کد یا هم‌نام)</label>
+          <select id="bulkDuplicateMode">
+            <option value="update">به‌روزرسانی اطلاعات محصول قبلی</option>
+            <option value="skip">رد کردن ردیف‌های تکراری</option>
+            <option value="create">افزودن به‌عنوان محصول جدید</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="bulk-drop" for="bulkCsvFile" id="bulkCsvDrop">
+        <svg class="ui-ic ui-ic-lg" aria-hidden="true"><use href="#ic-upload"/></svg>
+        <b id="bulkCsvFileName">فایل CSV را اینجا بکشید یا کلیک کنید</b>
+        <small>پشتیبانی از اکسل (CSV با ویرگول یا نقطه‌ویرگول)، ارقام فارسی و سقف ۵۰۰ محصول در هر بار</small>
+        <input id="bulkCsvFile" type="file" accept=".csv,text/csv" style="display:none">
+      </label>
+
+      <div id="bulkCsvPreviewWrap" style="display:none">
+        <div id="bulkCsvStats" class="bulk-stats"></div>
+        <div class="table-wrap bulk-table-wrap">
+          <table>
+            <thead><tr><th>ردیف</th><th>کد</th><th>محصول</th><th>قیمت</th><th>وضعیت</th></tr></thead>
+            <tbody id="bulkCsvTable"></tbody>
+          </table>
+        </div>
+        <div class="modal-actions" style="justify-content:flex-start">
+          <button type="button" class="btn btn-primary btn-auto" id="bulkCsvImportBtn" onclick="submitBulkCsvImport()">
+            <svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>ثبت نهایی محصولات</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="bulkCsvDoneBox" class="bulk-done" style="display:none"></div>
+    </div>
+
+    <div id="bulkPaneFolders" class="bulk-pane">
+      <div class="bulk-guide">
+        <h4>ساختار پوشه اختصاصی هر لپ‌تاپ</h4>
+        <ol>
+          <li>برای هر محصول یک پوشه با کد عددی، SKU و نام ساخته می‌شود (مثلاً <code dir="ltr">12-LP-101-ASUS-Zenbook-14</code>).</li>
+          <li>عکس‌های هر لپ‌تاپ را داخل پوشه خودش بریزید (JPG، PNG یا WebP، حداکثر ۳ مگابایت برای هر عکس).</li>
+          <li>اگر اسم عکس اصلی را <code dir="ltr">main.jpg</code> بگذارید، کاور اصلی می‌شود؛ بقیه عکس‌ها (تا ۸ عکس) به گالری اضافه می‌شوند.</li>
+          <li>نام‌های پیشنهادی برای برچسب خودکار گالری: <code dir="ltr">keyboard.jpg</code>، <code dir="ltr">ports.jpg</code>، <code dir="ltr">profile.jpg</code>، <code dir="ltr">adapter.jpg</code>.</li>
+          <li>عدد ابتدای نام پوشه‌ها را تغییر ندهید، سپس پوشه اصلی را ZIP کنید و در تب سوم آپلود نمایید.</li>
+        </ol>
+      </div>
+      <div class="bulk-bar" style="margin-top:14px">
+        <button type="button" class="btn btn-primary btn-auto" id="bulkDownloadLastBtn" style="display:none" onclick="downloadFoldersZip(true)">
+          <svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-folder"/></svg><span>دانلود پوشه محصولات همین بار</span>
+        </button>
+        <button type="button" class="btn btn-ghost" onclick="downloadFoldersZip(false)">
+          <svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-download"/></svg><span>دانلود پوشه همه محصولات فروشگاه</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="bulkPanePhotos" class="bulk-pane">
+      <div class="bulk-bar">
+        <div class="field" style="min-width:240px;margin:0">
+          <label for="bulkGalleryMode" style="margin-bottom:4px">رفتار با گالری قبلی هر محصول</label>
+          <select id="bulkGalleryMode">
+            <option value="replace">جایگزینی عکس اصلی و گالری قبلی</option>
+            <option value="append">تغییر عکس اصلی و افزودن به گالری قبلی</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="bulk-drop" for="bulkZipFile" id="bulkZipDrop">
+        <svg class="ui-ic ui-ic-lg" aria-hidden="true"><use href="#ic-folder"/></svg>
+        <b id="bulkZipFileName">فایل ZIP پوشه‌های عکس را اینجا بکشید یا کلیک کنید</b>
+        <small>سقف فایل ZIP: ۴۰ مگابایت · فرمت‌های مجاز: JPG / PNG / WebP</small>
+        <input id="bulkZipFile" type="file" accept=".zip,application/zip,application/x-zip-compressed" style="display:none">
+      </label>
+
+      <div id="bulkZipPreviewWrap" style="display:none">
+        <div id="bulkZipStats" class="bulk-stats"></div>
+        <div class="table-wrap bulk-table-wrap">
+          <table>
+            <thead><tr><th>پوشه</th><th>محصول منطبق</th><th>عکس اصلی</th><th>گالری</th></tr></thead>
+            <tbody id="bulkZipTable"></tbody>
+          </table>
+        </div>
+        <div id="bulkZipWarnings" class="small-note" style="margin-top:8px"></div>
+        <div class="modal-actions" style="justify-content:flex-start">
+          <button type="button" class="btn btn-primary btn-auto" id="bulkZipImportBtn" onclick="submitBulkZipImport()">
+            <svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>اتصال و ذخیره همه عکس‌ها</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="bulkZipDoneBox" class="bulk-done" style="display:none"></div>
+    </div>
+  </div>
 </div>
 <div id="toast"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>انجام شد</span></div>
 
