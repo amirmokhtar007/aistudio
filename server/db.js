@@ -324,6 +324,9 @@ if (!orderCols.includes('address')) db.exec("ALTER TABLE orders ADD COLUMN addre
 if (!orderCols.includes('postal_code')) db.exec("ALTER TABLE orders ADD COLUMN postal_code TEXT NOT NULL DEFAULT ''");
 if (!orderCols.includes('note')) db.exec("ALTER TABLE orders ADD COLUMN note TEXT NOT NULL DEFAULT ''");
 
+const customerCols = db.prepare('PRAGMA table_info(customers)').all().map((c) => c.name);
+if (!customerCols.includes('password_hash')) db.exec('ALTER TABLE customers ADD COLUMN password_hash TEXT');
+
 const orderItemCols = db.prepare('PRAGMA table_info(order_items)').all().map((c) => c.name);
 if (!orderItemCols.includes('variant_id')) db.exec('ALTER TABLE order_items ADD COLUMN variant_id INTEGER');
 if (!orderItemCols.includes('variant_label')) db.exec("ALTER TABLE order_items ADD COLUMN variant_label TEXT NOT NULL DEFAULT ''");

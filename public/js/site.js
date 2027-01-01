@@ -1700,6 +1700,295 @@ function openSellModal() {
   document.getElementById('modal').classList.add('open');
   document.getElementById('overlay').style.display = 'block';
 }
+// مودال «ورود کاربر»: پیش‌فرض ورود کاربران عادی، دکمه «ورود همکار» در بالا، و بخش ثبت‌نام در پایین (پیش‌فرض کاربر عادی + دکمه فرم ثبت‌نام همکار)
+let CUSTOMER_TOKEN = null;
+let CURRENT_CUSTOMER = null;
+
+function acctToEnDigits(s) {
+  return String(s || '')
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+
+function setAcctMsg(id, text, type) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'acct-msg' + (type ? ` ${type}` : '');
+  el.textContent = text || '';
+}
+
+function switchRegMode(mode) {
+  const isPartner = mode === 'partner';
+  const userForm = document.getElementById('acctUserRegForm');
+  const partnerForm = document.getElementById('acctPartnerRegForm');
+  const title = document.getElementById('acctRegTitle');
+  const btn = document.getElementById('acctRegSwitchBtn');
+  if (userForm) userForm.classList.toggle('hidden', isPartner);
+  if (partnerForm) partnerForm.classList.toggle('hidden', !isPartner);
+  if (title) title.textContent = isPartner ? 'ثبت‌نام همکار (درخواست همکاری)' : 'ثبت‌نام کاربر عادی';
+  if (btn) {
+    btn.textContent = isPartner ? 'بازگشت به ثبت‌نام کاربر عادی' : 'فرم ثبت‌نام همکار';
+    btn.dataset.mode = isPartner ? 'partner' : 'user';
+  }
+  setAcctMsg('acctUserRegMsg', '', '');
+  setAcctMsg('acctPartnerRegMsg', '', '');
+}
+
+function openAccountModal() {
+  if (CURRENT_CUSTOMER && CUSTOMER_TOKEN) {
+    renderCustomerAccountView();
+  } else {
+    document.getElementById('modalContent').innerHTML = `
+      <h2>${svgIcon('user', 'ui-ic ui-ic-lg')}<span>حساب کاربری</span></h2>
+      <div class="acct-top-bar">
+        <span>فروشنده یا همکار فروشگاه هستید؟</span>
+        <a class="acct-partner-btn" href="/partner">${svgIcon('user', 'ui-ic ui-ic-xs')}<span>ورود همکار</span>${svgIcon('arrow-left', 'ui-ic ui-ic-xs')}</a>
+      </div>
+
+      <div class="acct-sec-head">
+        <span class="acct-sec-title">ورود کاربران عادی</span>
+      </div>
+      <form id="acctUserLoginForm" class="acct-form" autocomplete="on">
+        <div class="acct-grid-2">
+          <div class="acct-field">
+            <label for="acctLoginPhone">شماره موبایل</label>
+            <input id="acctLoginPhone" type="tel" inputmode="tel" dir="ltr" maxlength="20" required placeholder="09123456789" autocomplete="username">
+          </div>
+          <div class="acct-field">
+            <label for="acctLoginPass">رمز عبور</label>
+            <input id="acctLoginPass" type="password" dir="ltr" maxlength="200" required placeholder="••••••••" autocomplete="current-password">
+          </div>
+        </div>
+        <div id="acctLoginMsg" class="acct-msg" role="alert"></div>
+        <button type="submit" class="btn primary full" id="acctLoginBtn">ورود</button>
+      </form>
+
+      <div class="acct-divider">ثبت‌نام</div>
+
+      <div class="acct-sec-head">
+        <span class="acct-sec-title" id="acctRegTitle">ثبت‌نام کاربر عادی</span>
+        <button type="button" class="acct-switch-btn" id="acctRegSwitchBtn" data-mode="user">فرم ثبت‌نام همکار</button>
+      </div>
+
+      <form id="acctUserRegForm" class="acct-form" autocomplete="on">
+        <div class="acct-grid-2">
+          <div class="acct-field">
+            <label for="acctUserName">نام و نام خانوادگی *</label>
+            <input id="acctUserName" type="text" maxlength="80" required placeholder="علی رضایی">
+          </div>
+          <div class="acct-field">
+            <label for="acctUserPhone">شماره موبایل *</label>
+            <input id="acctUserPhone" type="tel" inputmode="tel" dir="ltr" maxlength="20" required placeholder="09123456789">
+          </div>
+        </div>
+        <div class="acct-grid-2">
+          <div class="acct-field">
+            <label for="acctUserEmail">ایمیل (اختیاری)</label>
+            <input id="acctUserEmail" type="email" dir="ltr" maxlength="120" placeholder="name@example.com">
+          </div>
+          <div class="acct-field">
+            <label for="acctUserPass">رمز عبور (حداقل ۸ کاراکتر) *</label>
+            <input id="acctUserPass" type="password" dir="ltr" minlength="8" maxlength="200" required autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
+          </div>
+        </div>
+        <div id="acctUserRegMsg" class="acct-msg" role="alert"></div>
+        <button type="submit" class="btn ghost full" id="acctUserRegBtn">ثبت‌نام کاربر عادی</button>
+      </form>
+
+      <form id="acctPartnerRegForm" class="acct-form hidden" autocomplete="on">
+        <div class="acct-grid-2">
+          <div class="acct-field">
+            <label for="acctStore">نام فروشگاه / مجموعه *</label>
+            <input id="acctStore" type="text" maxlength="100" required placeholder="فروشگاه رایانه نمونه">
+          </div>
+          <div class="acct-field">
+            <label for="acctContact">نام و نام خانوادگی رابط *</label>
+            <input id="acctContact" type="text" maxlength="80" required placeholder="علی رضایی">
+          </div>
+        </div>
+        <div class="acct-grid-2">
+          <div class="acct-field">
+            <label for="acctPartnerPhone">شماره موبایل *</label>
+            <input id="acctPartnerPhone" type="tel" inputmode="tel" dir="ltr" maxlength="20" required placeholder="09123456789">
+          </div>
+          <div class="acct-field">
+            <label for="acctPartnerCity">شهر *</label>
+            <input id="acctPartnerCity" type="text" maxlength="60" required placeholder="تهران">
+          </div>
+        </div>
+        <div class="acct-field">
+          <label for="acctPartnerPass">رمز عبور دلخواه (حداقل ۸ کاراکتر) *</label>
+          <input id="acctPartnerPass" type="password" dir="ltr" minlength="8" maxlength="200" required autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
+        </div>
+        <div class="acct-field">
+          <label for="acctPartnerNote">توضیح کوتاه (اختیاری)</label>
+          <textarea id="acctPartnerNote" rows="2" maxlength="600" placeholder="مثلاً نوع فعالیت یا حجم خرید موردنظر"></textarea>
+        </div>
+        <div id="acctPartnerRegMsg" class="acct-msg" role="alert"></div>
+        <button type="submit" class="btn primary full" id="acctPartnerRegBtn">ارسال درخواست همکاری</button>
+      </form>
+
+      <div class="acct-foot">
+        <a href="/track" class="acct-admin-link">پیگیری سفارش</a>
+      </div>`;
+
+    document.getElementById('acctRegSwitchBtn')?.addEventListener('click', (e) => {
+      switchRegMode(e.currentTarget.dataset.mode === 'partner' ? 'user' : 'partner');
+    });
+    document.getElementById('acctUserLoginForm')?.addEventListener('submit', submitCustomerLogin);
+    document.getElementById('acctUserRegForm')?.addEventListener('submit', submitCustomerRegister);
+    document.getElementById('acctPartnerRegForm')?.addEventListener('submit', submitAccountPartnerRegister);
+  }
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('overlay').style.display = 'block';
+}
+
+async function submitCustomerLogin(e) {
+  e.preventDefault();
+  setAcctMsg('acctLoginMsg', '', '');
+  const btn = document.getElementById('acctLoginBtn');
+  const phone = acctToEnDigits(document.getElementById('acctLoginPhone')?.value).trim();
+  const password = document.getElementById('acctLoginPass')?.value || '';
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/customer-auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone, password })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'ورود ناموفق بود.');
+    CUSTOMER_TOKEN = data.token;
+    CURRENT_CUSTOMER = data.customer;
+    showToast(`خوش آمدید، ${CURRENT_CUSTOMER.name}`);
+    renderCustomerAccountView();
+  } catch (err) {
+    setAcctMsg('acctLoginMsg', err.message || 'خطا در ورود به حساب', 'err');
+    const pw = document.getElementById('acctLoginPass');
+    if (pw) pw.value = '';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function submitCustomerRegister(e) {
+  e.preventDefault();
+  setAcctMsg('acctUserRegMsg', '', '');
+  const btn = document.getElementById('acctUserRegBtn');
+  const payload = {
+    name: (document.getElementById('acctUserName')?.value || '').trim(),
+    phone: acctToEnDigits(document.getElementById('acctUserPhone')?.value).trim(),
+    email: (document.getElementById('acctUserEmail')?.value || '').trim(),
+    password: document.getElementById('acctUserPass')?.value || ''
+  };
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/customer-auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'ثبت‌نام ناموفق بود.');
+    CUSTOMER_TOKEN = data.token;
+    CURRENT_CUSTOMER = data.customer;
+    showToast('حساب کاربری شما با موفقیت ساخته شد');
+    renderCustomerAccountView();
+  } catch (err) {
+    setAcctMsg('acctUserRegMsg', err.message || 'خطا در ثبت‌نام', 'err');
+    const pw = document.getElementById('acctUserPass');
+    if (pw) pw.value = '';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function submitAccountPartnerRegister(e) {
+  e.preventDefault();
+  setAcctMsg('acctPartnerRegMsg', '', '');
+  const btn = document.getElementById('acctPartnerRegBtn');
+  const payload = {
+    store_name: (document.getElementById('acctStore')?.value || '').trim(),
+    contact_name: (document.getElementById('acctContact')?.value || '').trim(),
+    phone: acctToEnDigits(document.getElementById('acctPartnerPhone')?.value).trim(),
+    city: (document.getElementById('acctPartnerCity')?.value || '').trim(),
+    password: document.getElementById('acctPartnerPass')?.value || '',
+    note: (document.getElementById('acctPartnerNote')?.value || '').trim()
+  };
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/api/partners/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'ثبت درخواست همکاری ناموفق بود.');
+    setAcctMsg('acctPartnerRegMsg', data.message || 'درخواست همکاری شما با موفقیت ثبت شد. پس از تایید مدیر می‌توانید از دکمه «ورود همکار» وارد شوید.', 'ok');
+    e.target.reset();
+    showToast('درخواست همکاری با موفقیت ارسال شد');
+  } catch (err) {
+    setAcctMsg('acctPartnerRegMsg', err.message || 'خطا در ارسال درخواست همکاری', 'err');
+    const pw = document.getElementById('acctPartnerPass');
+    if (pw) pw.value = '';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function renderCustomerAccountView() {
+  if (!CURRENT_CUSTOMER || !CUSTOMER_TOKEN) return;
+  document.getElementById('modalContent').innerHTML = `
+    <h2>${svgIcon('user', 'ui-ic ui-ic-lg')}<span>سلام، ${esc(CURRENT_CUSTOMER.name)}</span></h2>
+    <div class="acct-top-bar">
+      <span dir="ltr">${esc(CURRENT_CUSTOMER.phone)}</span>
+      <a class="acct-partner-btn" href="/partner">${svgIcon('user', 'ui-ic ui-ic-xs')}<span>ورود همکار</span></a>
+    </div>
+    <div class="acct-sec-head">
+      <span class="acct-sec-title">سفارش‌های من</span>
+      <a href="/track" class="acct-admin-link">پیگیری با کد</a>
+    </div>
+    <div id="acctOrdersWrap" class="acct-order-list"><p style="margin:0;font-size:13px">در حال دریافت سفارش‌ها...</p></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button type="button" class="btn ghost full" id="acctLogoutBtn">خروج از حساب</button>
+    </div>`;
+  document.getElementById('acctLogoutBtn')?.addEventListener('click', () => {
+    CUSTOMER_TOKEN = null;
+    CURRENT_CUSTOMER = null;
+    openAccountModal();
+    showToast('از حساب کاربری خارج شدید');
+  });
+  const wrap = document.getElementById('acctOrdersWrap');
+  try {
+    const res = await fetch('/api/customer-auth/orders', {
+      headers: { Authorization: 'Bearer ' + CUSTOMER_TOKEN }
+    });
+    if (res.status === 401) {
+      CUSTOMER_TOKEN = null;
+      CURRENT_CUSTOMER = null;
+      openAccountModal();
+      return;
+    }
+    const orders = await res.json();
+    if (!Array.isArray(orders) || !orders.length) {
+      if (wrap) wrap.innerHTML = '<p style="margin:0;font-size:13px">هنوز سفارشی با این حساب ثبت نشده است.</p>';
+      return;
+    }
+    if (wrap) {
+      wrap.innerHTML = orders.map((o) => `
+        <div class="acct-order-card">
+          <div class="acct-order-top">
+            <b>${esc(o.order_number)}</b>
+            <span class="acct-order-status">${esc(o.status)}</span>
+          </div>
+          <div style="color:var(--muted);margin-bottom:3px">${(o.items || []).map((it) => `${esc(it.product_name)} ×${fa(it.quantity)}`).join('، ') || '—'}</div>
+          <div><b>${fa(o.total_amount)}</b> تومان</div>
+        </div>`).join('');
+    }
+  } catch (err) {
+    if (wrap) wrap.innerHTML = '<p style="margin:0;font-size:13px">خطا در دریافت سفارش‌ها.</p>';
+  }
+}
 function filterByBrand(b) {
   const brandSel = document.getElementById('filterBrand');
   if (brandSel && [...brandSel.options].some((o) => o.value.toLowerCase() === String(b).toLowerCase())) {
