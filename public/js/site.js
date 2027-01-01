@@ -542,13 +542,13 @@ function selectPpVariant(variantId) {
   }
 
   if (Number(v.ram_gb) > 0) {
-    page.querySelectorAll('[data-spec="ram"] .pp-hl-v, dd[data-spec="ram"]').forEach((el) => {
+    page.querySelectorAll('dd[data-spec="ram"], .pp-buy-spec[data-spec="ram"] strong').forEach((el) => {
       el.textContent = `${fa(v.ram_gb)} گیگابایت`;
     });
   }
   if (Number(v.storage_gb) > 0) {
     const sLabel = formatStorageSpecFa(v.storage_gb);
-    page.querySelectorAll('[data-spec="storage"] .pp-hl-v, dd[data-spec="storage"]').forEach((el) => {
+    page.querySelectorAll('dd[data-spec="storage"], .pp-buy-spec[data-spec="storage"] strong').forEach((el) => {
       el.textContent = sLabel;
     });
   }
@@ -936,27 +936,18 @@ function renderProductPage() {
                 <span>${esc(g.caption)}</span>
               </button>`).join('')}
           </div>` : ''}
-          ${specRows.length ? `
-          <div class="pp-highlights" aria-label="ویژگی‌های کلیدی">
-            ${specRows.slice(0, 4).map((r) => `
-              <div class="pp-hl-item"${r.key ? ` data-spec="${r.key}"` : ''}>
-                <span class="pp-hl-k">${esc(r.label)}</span>
-                <strong class="pp-hl-v">${esc(r.value)}</strong>
-              </div>`).join('')}
-          </div>` : ''}
         </div>
 
         <aside class="pp-buy" aria-label="خرید و مشخصات کلیدی محصول">
-          <div class="pp-kicker">
-            <span>${esc(p.brand)}</span>
-            <span aria-hidden="true">·</span>
-            <button type="button" class="pp-inline-link" onclick="goToCategoryFromProduct('${esc(p.category)}')">${esc(cm.label)}</button>
-            <span aria-hidden="true">·</span>
-            <span class="pp-rating-inline">${svgIcon('star', 'ui-ic ui-ic-xs')}<span>${fa(p.rate)} از ۵</span></span>
-          </div>
-
           <h2 class="pp-title" tabindex="-1">${esc(p.name)}</h2>
-          <p class="pp-desc">${esc(p.description || cm.fit)}</p>
+          ${specRows.length ? `
+          <div class="pp-buy-specs" aria-label="مشخصات کلیدی">
+            ${specRows.slice(0, 4).map((r) => `
+              <div class="pp-buy-spec"${r.key ? ` data-spec="${r.key}"` : ''}>
+                <span>${esc(r.label)}</span>
+                <strong>${esc(r.value)}</strong>
+              </div>`).join('')}
+          </div>` : ''}
 
           <div class="pp-status-row">${stockHtml}</div>
 
@@ -1007,8 +998,6 @@ function renderProductPage() {
 
       ${installmentSectionHtml(effProduct, phone)}
 
-      ${shortReviewSectionHtml(p)}
-
       <section class="pp-section pp-specs-grid" aria-label="مشخصات فنی">
         <div class="pp-specs-main">
           <div class="pp-section-head">
@@ -1035,6 +1024,8 @@ function renderProductPage() {
           </button>
         </div>
       </section>
+
+      ${shortReviewSectionHtml(p)}
 
       <section class="pp-section" id="ppQa" aria-label="پرسش و پاسخ فنی">
         <div class="pp-section-head">
@@ -1082,8 +1073,8 @@ function renderProductPage() {
             </div>
             <div>
               <label>امتیاز شما</label>
-              <div class="rv-star-picker" role="radiogroup" aria-label="انتخاب امتیاز از ۱ تا ۵">
-                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-star="${n}" class="${n <= 5 ? 'on' : ''}" onclick="setReviewStar(${n})" aria-label="${fa(n)} ستاره" aria-pressed="${n <= 5 ? 'true' : 'false'}">★</button>`).join('')}
+              <div class="rv-star-picker" role="radiogroup" aria-label="انتخاب امتیاز از ۱ تا ۵" onmouseleave="hoverReviewStar(0)">
+                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-star="${n}" onmouseenter="hoverReviewStar(${n})" onfocus="hoverReviewStar(${n})" onblur="hoverReviewStar(0)" onclick="setReviewStar(${n})" aria-label="${fa(n)} ستاره" aria-pressed="false">★</button>`).join('')}
               </div>
             </div>
             <div>
@@ -1151,7 +1142,8 @@ function renderProductPage() {
     }
   };
   schemaEl.textContent = JSON.stringify(productSchema);
-  rvRating = 5;
+  rvRating = 0;
+  rvHoverRating = 0;
   bindProductInstallment(effProduct);
   loadProductQuestions(p.id);
   loadProductReviews(p.id, productSchema);
@@ -1332,7 +1324,8 @@ function bindProductInstallment(p) {
   });
 }
 
-let rvRating = 5;
+let rvRating = 0;
+let rvHoverRating = 0;
 function rvStarsText(n) {
   const r = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
   return '★'.repeat(r) + '☆'.repeat(5 - r);
@@ -1343,13 +1336,28 @@ function fmtReviewDate(v) {
   const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z');
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' });
 }
-function setReviewStar(n) {
-  rvRating = Math.max(1, Math.min(5, Number(n) || 5));
+function paintReviewStars() {
+  const active = rvHoverRating > 0 ? rvHoverRating : rvRating;
+  const picker = document.querySelector('.rv-star-picker');
+  if (picker) picker.classList.toggle('hovering', rvHoverRating > 0);
   document.querySelectorAll('.rv-star-picker button').forEach((btn) => {
-    const on = Number(btn.dataset.star) <= rvRating;
-    btn.classList.toggle('on', on);
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const star = Number(btn.dataset.star);
+    const isLit = active > 0 && star <= active;
+    const isSelected = rvRating > 0 && star <= rvRating;
+    btn.classList.toggle('on', isSelected);
+    btn.classList.toggle('hover', rvHoverRating > 0 && isLit);
+    btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
   });
+}
+function hoverReviewStar(n) {
+  rvHoverRating = n >= 1 && n <= 5 ? Number(n) : 0;
+  paintReviewStars();
+}
+function setReviewStar(n) {
+  const val = Number(n);
+  rvRating = val >= 1 && val <= 5 ? Math.round(val) : 0;
+  rvHoverRating = 0;
+  paintReviewStars();
 }
 async function loadProductReviews(productId, baseSchema) {
   const wrap = document.getElementById('rvListWrap');
@@ -1405,6 +1413,7 @@ async function submitProductReview(e, productId) {
     msgEl.classList.remove('hidden');
   };
   if (authorName.length < 2) { showMsg('نام باید حداقل ۲ کاراکتر باشد.', true); return; }
+  if (rvRating < 1 || rvRating > 5) { showMsg('لطفاً ابتدا امتیاز خود را از ۱ تا ۵ ستاره انتخاب کنید.', true); return; }
   if (comment.length < 5) { showMsg('متن نظر باید حداقل ۵ کاراکتر باشد.', true); return; }
   if (btn) btn.disabled = true;
   try {
@@ -1414,7 +1423,7 @@ async function submitProductReview(e, productId) {
     });
     authorEl.value = '';
     commentEl.value = '';
-    setReviewStar(5);
+    setReviewStar(0);
     showMsg(res.message || 'نظر شما ثبت شد و پس از تایید مدیر نمایش داده می‌شود.');
   } catch (err) {
     showMsg(err.message || 'ثبت نظر ناموفق بود.', true);

@@ -135,6 +135,11 @@ function logout() {
   TOKEN = null;
   try { localStorage.removeItem('lk_admin_token'); } catch (e) {}
   closeModal();
+  closeArticleModal();
+  const rBadge = document.getElementById('sideReviewBadge');
+  if (rBadge) rBadge.style.display = 'none';
+  const qBadge = document.getElementById('sideQuestionBadge');
+  if (qBadge) qBadge.style.display = 'none';
   document.getElementById('adminApp').style.display = 'none';
   document.getElementById('loginPage').style.display = 'flex';
   const errBox = document.getElementById('loginError');
@@ -155,6 +160,7 @@ async function enterPanel() {
     renderCustomers(),
     loadStats(),
     loadCustomizationToForm(),
+    loadInstallmentToForm(),
     loadSeoToForm(),
     loadStoreSettingsToForm(),
     loadAccountForm()
@@ -520,7 +526,7 @@ function openProductModal(id) {
       : [];
   } else {
     document.getElementById('modalTitle').innerText = 'افزودن محصول جدید';
-    set('fId', ''); set('fName', ''); set('fBrand', ''); set('fEmoji', '💻'); set('fPrice', '');
+    set('fId', ''); set('fName', ''); set('fBrand', ''); set('fCat', 'gaming'); set('fEmoji', '💻'); set('fPrice', '');
     set('fOld', ''); set('fStock', 10); set('fStatus', 'on');
     set('fCpu', ''); set('fGpu', ''); set('fDedicatedGpu', 'auto');
     set('fRam', ''); set('fStorage', ''); set('fWeight', ''); set('fDisplay', '');
@@ -1104,21 +1110,29 @@ function calcAdminInstallment(price, downPct, months, cfg) {
   return { downPayment, principal, monthly, totalProfit, totalPayable };
 }
 
+function numOr(id, fallback) {
+  const el = document.getElementById(id);
+  const raw = el ? String(el.value).trim() : '';
+  if (raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function getInstallmentFormConfig() {
-  const minDown = Math.min(90, Math.max(0, Math.round(Number(document.getElementById('inst_minDown')?.value) || 0)));
-  const maxDown = Math.min(95, Math.max(minDown, Math.round(Number(document.getElementById('inst_maxDown')?.value) || 80)));
-  const defaultDown = Math.min(maxDown, Math.max(minDown, Math.round(Number(document.getElementById('inst_defaultDown')?.value) || 30)));
+  const minDown = Math.min(90, Math.max(0, Math.round(numOr('inst_minDown', 0))));
+  const maxDown = Math.min(95, Math.max(minDown, Math.round(numOr('inst_maxDown', 80))));
+  const defaultDown = Math.min(maxDown, Math.max(minDown, Math.round(numOr('inst_defaultDown', 30))));
   return {
     enabled: !!document.getElementById('inst_enabled')?.checked,
     formula: document.getElementById('inst_formula')?.value === 'compound' ? 'compound' : 'flat',
-    monthlyRate: Math.max(0, Number(document.getElementById('inst_monthlyRate')?.value) || 0),
-    feePct: Math.max(0, Number(document.getElementById('inst_feePct')?.value) || 0),
+    monthlyRate: Math.max(0, numOr('inst_monthlyRate', 0)),
+    feePct: Math.max(0, numOr('inst_feePct', 0)),
     minDown,
     maxDown,
     defaultDown,
     months: parseAdminMonthsList(document.getElementById('inst_monthsList')?.value),
-    minPrice: Math.max(0, Math.round(Number(document.getElementById('inst_minPrice')?.value) || 0)),
-    rounding: Number(document.getElementById('inst_rounding')?.value) || 10000,
+    minPrice: Math.max(0, Math.round(numOr('inst_minPrice', 0))),
+    rounding: numOr('inst_rounding', 10000),
     note: document.getElementById('inst_note')?.value.trim() || ''
   };
 }
@@ -1330,6 +1344,17 @@ async function refreshArticles() {
   }
 }
 
+function setArticleCoverPreview(src) {
+  const box = document.getElementById('aCoverBox');
+  const img = document.getElementById('aCoverPreview');
+  if (!box || !img) return;
+  const val = String(src || '').trim();
+  const safe = val && (val.startsWith('data:image/') || val.startsWith('/images/') || /^https:\/\//i.test(val));
+  box.style.display = safe ? '' : 'none';
+  if (safe) img.src = val;
+  else img.removeAttribute('src');
+}
+
 function renderArticleProductChecks(selectedIds = []) {
   const wrap = document.getElementById('artProductChecks');
   if (!wrap) return;
@@ -1343,6 +1368,15 @@ function renderArticleProductChecks(selectedIds = []) {
       <input type="checkbox" value="${p.id}" ${selSet.has(p.id) ? 'checked' : ''}>
       <span><b>${esc(p.name)}</b><small>${esc(p.brand)} · ${fa(p.price)} تومان</small></span>
     </label>`).join('');
+  wrap.querySelectorAll('input[type=checkbox]').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const checkedCount = wrap.querySelectorAll('input[type=checkbox]:checked').length;
+      if (checkedCount > 8) {
+        cb.checked = false;
+        showToast('حداکثر ۸ محصول می‌تواند به هر مقاله متصل شود', true);
+      }
+    });
+  });
 }
 
 function openArticleModal(id) {
@@ -1364,6 +1398,7 @@ function openArticleModal(id) {
     set('aReadTime', a.read_time_min || 5);
     set('aCoverUrl', a.cover_image && a.cover_image.startsWith('data:') ? '' : (a.cover_image || ''));
     if (a.cover_image && a.cover_image.startsWith('data:')) artCoverUploaded = a.cover_image;
+    setArticleCoverPreview(a.cover_image || '');
     set('aExcerpt', a.excerpt || '');
     set('aContent', a.content || '');
     renderArticleProductChecks(a.product_ids || []);
@@ -1371,6 +1406,7 @@ function openArticleModal(id) {
     document.getElementById('artModalTitle').innerText = 'افزودن مقاله راهنمای خرید';
     set('aId', ''); set('aTitle', ''); set('aSlug', ''); set('aCat', 'guide'); set('aStatus', 'published');
     set('aAuthor', 'تحریریه لپ تاپ خانه'); set('aReadTime', 5); set('aCoverUrl', '/images/rooms/student-day.webp');
+    setArticleCoverPreview('/images/rooms/student-day.webp');
     set('aExcerpt', ''); set('aContent', '');
     renderArticleProductChecks([]);
   }
@@ -1390,8 +1426,17 @@ document.addEventListener('keydown', (e) => {
 document.getElementById('aCoverPreset')?.addEventListener('change', (e) => {
   if (e.target.value) {
     artCoverUploaded = '';
+    const f = document.getElementById('aCoverFile');
+    if (f) f.value = '';
     document.getElementById('aCoverUrl').value = e.target.value;
+    setArticleCoverPreview(e.target.value);
   }
+});
+document.getElementById('aCoverUrl')?.addEventListener('input', (e) => {
+  artCoverUploaded = '';
+  const f = document.getElementById('aCoverFile');
+  if (f) f.value = '';
+  setArticleCoverPreview(e.target.value.trim());
 });
 document.getElementById('aCoverFile')?.addEventListener('change', async (e) => {
   const file = e.target.files[0];
@@ -1399,17 +1444,27 @@ document.getElementById('aCoverFile')?.addEventListener('change', async (e) => {
   try {
     artCoverUploaded = await shrinkImage(file);
     document.getElementById('aCoverUrl').value = '';
+    document.getElementById('aCoverPreset').value = '';
+    setArticleCoverPreview(artCoverUploaded);
     showToast('تصویر کاور بارگذاری شد');
   } catch {
     showToast('این فایل عکس قابل خواندن نیست', true);
     e.target.value = '';
   }
 });
+document.getElementById('aCoverRemove')?.addEventListener('click', () => {
+  artCoverUploaded = '';
+  const f = document.getElementById('aCoverFile');
+  if (f) f.value = '';
+  document.getElementById('aCoverUrl').value = '';
+  document.getElementById('aCoverPreset').value = '';
+  setArticleCoverPreview('');
+});
 
 document.getElementById('articleForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = document.getElementById('aId').value;
-  const checked = Array.from(document.querySelectorAll('#artProductChecks input[type=checkbox]:checked')).map((c) => Number(c.value));
+  const checked = Array.from(document.querySelectorAll('#artProductChecks input[type=checkbox]:checked')).map((c) => Number(c.value)).slice(0, 8);
   const payload = {
     title: document.getElementById('aTitle').value.trim(),
     slug: document.getElementById('aSlug').value.trim(),

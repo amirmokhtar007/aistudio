@@ -108,7 +108,12 @@ router.patch('/:id', requireAuth, (req, res) => {
   }
 
   if (hasAnswerInput && nextAnswer) {
-    const answeredBy = (req.admin && req.admin.name ? String(req.admin.name).trim().slice(0, 60) : '') || 'تیم فنی فروشگاه';
+    const adminRow = req.admin && req.admin.id
+      ? db.prepare('SELECT full_name, username FROM admins WHERE id = ?').get(req.admin.id)
+      : null;
+    const answeredBy = (adminRow && (adminRow.full_name || adminRow.username)
+      ? String(adminRow.full_name || adminRow.username).trim().slice(0, 60)
+      : '') || 'تیم فنی فروشگاه';
     db.prepare(
       "UPDATE product_questions SET answer = ?, answered_by = ?, answered_at = datetime('now'), status = ? WHERE id = ?"
     ).run(nextAnswer, answeredBy, nextStatus, id);
