@@ -141,6 +141,8 @@ function logout() {
   if (rBadge) rBadge.style.display = 'none';
   const qBadge = document.getElementById('sideQuestionBadge');
   if (qBadge) qBadge.style.display = 'none';
+  const pBadge = document.getElementById('sidePartnerBadge');
+  if (pBadge) pBadge.style.display = 'none';
   document.getElementById('adminApp').style.display = 'none';
   document.getElementById('loginPage').style.display = 'flex';
   const errBox = document.getElementById('loginError');
@@ -158,6 +160,7 @@ async function enterPanel() {
     refreshReviews(),
     refreshQuestions(),
     refreshArticles(),
+    refreshPartners(),
     renderCustomers(),
     loadStats(),
     loadCustomizationToForm(),
@@ -209,7 +212,7 @@ function toggleTheme() {
 })();
 
 // ---------- ناوبری بین صفحات ----------
-const titles = { dashboard: 'داشبورد', productsPage: 'مدیریت محصولات', ordersPage: 'مدیریت سفارش‌ها', reviewsPage: 'مدیریت نظرات', questionsPage: 'پرسش و پاسخ فنی', articlesPage: 'راهنمای خرید و مقالات', customersPage: 'مشتریان', customizePage: 'ظاهر و متن سایت', installmentPage: 'مدیریت اقساط و سود', seoPage: 'تنظیمات سئو', settingsPage: 'تنظیمات فروشگاه' };
+const titles = { dashboard: 'داشبورد', productsPage: 'مدیریت محصولات', ordersPage: 'مدیریت سفارش‌ها', reviewsPage: 'مدیریت نظرات', questionsPage: 'پرسش و پاسخ فنی', articlesPage: 'راهنمای خرید و مقالات', partnersPage: 'مدیریت همکاران و فروش عمده', customersPage: 'مشتریان', customizePage: 'ظاهر و متن سایت', installmentPage: 'مدیریت اقساط و سود', seoPage: 'تنظیمات سئو', settingsPage: 'تنظیمات فروشگاه' };
 function goPage(id, btn) {
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach((n) => n.classList.remove('active'));
@@ -225,6 +228,11 @@ function goPage(id, btn) {
   if (id === 'reviewsPage') refreshReviews();
   if (id === 'questionsPage') refreshQuestions();
   if (id === 'articlesPage') refreshArticles();
+  if (id === 'partnersPage') {
+    refreshPartnerTiers();
+    refreshPartners();
+    if (partnerActiveTab === 'matrix') refreshPartnerMatrix();
+  }
   if (id === 'customersPage') renderCustomers();
   if (id === 'customizePage') { loadCustomizationToForm(); updatePreview(); }
   if (id === 'installmentPage') { loadInstallmentToForm(); }
@@ -252,7 +260,7 @@ async function loadStats() {
     document.getElementById('statProducts').innerText = fa(s.activeProducts);
     document.getElementById('statCustomers').innerText = fa(s.newCustomersThisWeek);
     document.getElementById('recentOrders').innerHTML = s.recentOrders.length
-      ? s.recentOrders.map((o) => `<tr><td><b>${esc(o.order_number)}</b></td><td>${esc(o.customer_name)}</td><td>${esc(o.first_product || '-')}</td><td><b>${fa(o.total_amount)}</b> تومان</td><td><span class="pill ${orderPill(o.status)}">${esc(o.status)}</span></td></tr>`).join('')
+      ? s.recentOrders.map((o) => `<tr><td><b>${esc(o.order_number)}</b>${o.order_type === 'partner' ? `<span class="pill pill-partner">همکار${o.partner_tier_name ? ' · ' + esc(o.partner_tier_name) : ''}</span>` : ''}</td><td>${esc(o.customer_name)}</td><td>${esc(o.first_product || '-')}</td><td><b>${fa(o.total_amount)}</b> تومان</td><td><span class="pill ${orderPill(o.status)}">${esc(o.status)}</span></td></tr>`).join('')
       : `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">هنوز سفارشی ثبت نشده.</td></tr>`;
     if (typeof Chart === 'undefined') {
       // اگر CDN نمودار در دسترس نبود، بقیه‌ی داشبورد کار کند و پیام جایگزین نشان داده شود
@@ -540,6 +548,7 @@ function openProductModal(id) {
   }
   renderVariantRows();
   renderGalleryEditor();
+  loadProductPartnerPrices(id || null);
   document.getElementById('fImage').value = '';
   const gf = document.getElementById('fGalleryFiles');
   if (gf) gf.value = '';
@@ -600,13 +609,28 @@ document.getElementById('productForm').addEventListener('submit', async (e) => {
   };
   if (dedVal === '1' || dedVal === '0') data.dedicated_gpu = Number(dedVal);
   try {
+    let savedId = id ? Number(id) : null;
     if (id) {
       await api(`/products/${id}`, { method: 'PUT', body: JSON.stringify(data) });
-      showToast('محصول با موفقیت ویرایش شد');
     } else {
-      await api('/products', { method: 'POST', body: JSON.stringify(data) });
-      showToast('محصول جدید اضافه شد');
+      const created = await api('/products', { method: 'POST', body: JSON.stringify(data) });
+      savedId = Number(created?.id) || null;
     }
+    const ppInputs = Array.from(document.querySelectorAll('#fPartnerPrices input[data-tier-id]'));
+    if (savedId && ppInputs.length) {
+      const items = ppInputs.map((inp) => {
+        const raw = enDigits(inp.value).replace(/[,٬\s]/g, '').trim();
+        return {
+          tier_id: Number(inp.dataset.tierId),
+          price: raw === '' ? '' : Math.max(0, Math.round(Number(raw) || 0))
+        };
+      });
+      await api(`/partners/admin/prices/${savedId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ items })
+      });
+    }
+    showToast(id ? 'محصول با موفقیت ویرایش شد' : 'محصول جدید اضافه شد');
     closeModal();
     await refreshProducts();
     loadStats();
@@ -647,9 +671,14 @@ const orderStatuses = ['در حال بررسی', 'پرداخت شده', 'در ح
 async function renderOrders() {
   const seq = ++ordersRequestSeq;
   const q = (document.getElementById('orderSearch').value || '').trim();
+  const typeVal = document.getElementById('orderTypeFilter')?.value || 'all';
+  const params = new URLSearchParams();
+  if (q) params.set('search', q);
+  if (typeVal === 'retail' || typeVal === 'partner') params.set('type', typeVal);
+  const qs = params.toString();
   let list;
   try {
-    list = await api('/orders' + (q ? `?search=${encodeURIComponent(q)}` : ''));
+    list = await api('/orders' + (qs ? `?${qs}` : ''));
   } catch (err) {
     if (seq === ordersRequestSeq) showToast(err.message, true);
     return;
@@ -658,7 +687,7 @@ async function renderOrders() {
   if (seq !== ordersRequestSeq) return;
   document.getElementById('ordersTable').innerHTML = list.length
     ? list.map((o) => `<tr>
-        <td><b>${esc(o.order_number)}</b></td>
+        <td><b>${esc(o.order_number)}</b>${o.order_type === 'partner' ? `<br><span class="pill pill-partner" style="margin-right:0;margin-top:4px;display:inline-block">همکار${o.partner_tier_name ? ' · ' + esc(o.partner_tier_name) : ''}</span>` : ''}</td>
         <td style="max-width:260px">
           <b>${esc(o.customer_name)}</b><br>
           <small style="color:var(--muted);direction:ltr;display:inline-block">${esc(o.customer_phone)}</small>
@@ -681,13 +710,19 @@ function csvCell(v) {
 }
 async function exportOrdersCsv() {
   const q = (document.getElementById('orderSearch').value || '').trim();
+  const typeVal = document.getElementById('orderTypeFilter')?.value || 'all';
+  const params = new URLSearchParams();
+  if (q) params.set('search', q);
+  if (typeVal === 'retail' || typeVal === 'partner') params.set('type', typeVal);
+  const qs = params.toString();
   try {
-    const list = await api('/orders' + (q ? `?search=${encodeURIComponent(q)}` : ''));
+    const list = await api('/orders' + (qs ? `?${qs}` : ''));
     if (!list.length) { showToast('سفارشی برای خروجی وجود ندارد', true); return; }
-    const rows = [['شماره سفارش', 'مشتری', 'شماره تماس', 'آدرس', 'کد پستی', 'یادداشت', 'محصولات', 'مبلغ (تومان)', 'وضعیت', 'تاریخ', 'ساعت']];
+    const rows = [['شماره سفارش', 'نوع سفارش', 'مشتری', 'شماره تماس', 'آدرس', 'کد پستی', 'یادداشت', 'محصولات', 'مبلغ (تومان)', 'وضعیت', 'تاریخ', 'ساعت']];
     for (const o of list) {
       rows.push([
         o.order_number,
+        o.order_type === 'partner' ? `همکار${o.partner_tier_name ? ' (' + o.partner_tier_name + ')' : ''}` : 'عادی',
         o.customer_name,
         o.customer_phone,
         o.address || '',
@@ -1766,5 +1801,379 @@ document.getElementById('bulkZipFile')?.addEventListener('change', (e) => {
 });
 setupDropZone('bulkCsvDrop', handleBulkCsvFile);
 setupDropZone('bulkZipDrop', handleBulkZipFile);
+
+// =====================================================================
+// مدیریت همکاران، سطوح همکاری و قیمت‌گذاری اختصاصی (B2B)
+// =====================================================================
+let partnerActiveTab = 'list';
+let partnerTiers = [];
+let partnersList = [];
+let partnerMatrixData = { tiers: [], products: [] };
+let partnerMatrixDraft = new Map();
+
+const partnerStatusLabel = {
+  pending: 'در انتظار تایید',
+  approved: 'تایید شده',
+  rejected: 'رد شده',
+  suspended: 'معلق'
+};
+
+function partnerStatusPill(status) {
+  if (status === 'approved') return 'on';
+  if (status === 'rejected' || status === 'suspended') return 'off';
+  return 'cat';
+}
+
+function switchPartnerTab(tab) {
+  partnerActiveTab = tab;
+  document.querySelectorAll('#partnersPage .bulk-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.ptab === tab);
+  });
+  document.getElementById('partnerPaneList')?.classList.toggle('active', tab === 'list');
+  document.getElementById('partnerPaneTiers')?.classList.toggle('active', tab === 'tiers');
+  document.getElementById('partnerPaneMatrix')?.classList.toggle('active', tab === 'matrix');
+  if (tab === 'list') { refreshPartnerTiers(); refreshPartners(); }
+  if (tab === 'tiers') refreshPartnerTiers();
+  if (tab === 'matrix') refreshPartnerMatrix();
+}
+
+async function refreshPartnerTiers() {
+  try {
+    const res = await api('/partners/admin/tiers');
+    partnerTiers = Array.isArray(res.items) ? res.items : [];
+    renderPartnerTiersTable();
+    return partnerTiers;
+  } catch (err) {
+    showToast(err.message, true);
+    return [];
+  }
+}
+
+function renderPartnerTiersTable() {
+  const tbody = document.getElementById('partnerTiersTable');
+  if (!tbody) return;
+  if (!partnerTiers.length) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px">سطح همکاری ثبت نشده است.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = partnerTiers.map((t) => `
+    <tr>
+      <td><b>${esc(t.name)}</b></td>
+      <td>${fa(t.partner_count || 0)} همکار</td>
+      <td>${fa(t.priced_count || 0)} محصول</td>
+      <td style="white-space:nowrap">
+        <button type="button" class="act-btn" data-tier-edit="${t.id}">${svgIcon('edit', 'ui-ic ui-ic-xs')}<span>ویرایش نام</span></button>
+        <button type="button" class="act-btn danger" data-tier-del="${t.id}" ${Number(t.partner_count) > 0 || partnerTiers.length <= 1 ? 'disabled title="امکان حذف سطح دارای همکار یا تنها سطح وجود ندارد"' : ''}>${svgIcon('trash', 'ui-ic ui-ic-xs')}<span>حذف</span></button>
+      </td>
+    </tr>`).join('');
+  tbody.querySelectorAll('[data-tier-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.tierEdit);
+      const tier = partnerTiers.find((x) => x.id === id);
+      if (tier) renamePartnerTier(id, tier.name);
+    });
+  });
+  tbody.querySelectorAll('[data-tier-del]').forEach((btn) => {
+    btn.addEventListener('click', () => deletePartnerTier(Number(btn.dataset.tierDel)));
+  });
+}
+
+async function addPartnerTier() {
+  const inp = document.getElementById('newTierName');
+  const name = (inp?.value || '').trim();
+  if (name.length < 2) { showToast('نام سطح همکاری حداقل ۲ کاراکتر باشد', true); return; }
+  try {
+    await api('/partners/admin/tiers', { method: 'POST', body: JSON.stringify({ name }) });
+    if (inp) inp.value = '';
+    showToast('سطح همکاری جدید اضافه شد');
+    await refreshPartnerTiers();
+    if (partnersList.length) renderPartnersList();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function renamePartnerTier(id, oldName) {
+  const next = prompt('نام جدید سطح همکاری را وارد کنید:', oldName || '');
+  if (next === null) return;
+  const trimmed = next.trim();
+  if (trimmed.length < 2) { showToast('نام سطح همکاری باید حداقل ۲ کاراکتر باشد', true); return; }
+  try {
+    await api(`/partners/admin/tiers/${id}`, { method: 'PUT', body: JSON.stringify({ name: trimmed }) });
+    showToast('نام سطح همکاری به‌روزرسانی شد');
+    await refreshPartnerTiers();
+    if (partnersList.length) refreshPartners();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function deletePartnerTier(id) {
+  const tier = partnerTiers.find((x) => x.id === id);
+  if (!tier || !confirm(`حذف سطح همکاری «${tier.name}» قطعی است؟`)) return;
+  try {
+    await api(`/partners/admin/tiers/${id}`, { method: 'DELETE' });
+    showToast('سطح همکاری حذف شد');
+    await refreshPartnerTiers();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function refreshPartners() {
+  const status = document.getElementById('partnerStatusFilter')?.value || 'all';
+  try {
+    if (!partnerTiers.length) {
+      const tr = await api('/partners/admin/tiers');
+      partnerTiers = Array.isArray(tr.items) ? tr.items : [];
+      renderPartnerTiersTable();
+    }
+    const qs = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
+    const res = await api('/partners/admin/list' + qs);
+    partnersList = Array.isArray(res.items) ? res.items : [];
+    const pendingCount = Number(res.pendingCount || 0);
+    const badge = document.getElementById('sidePartnerBadge');
+    if (badge) {
+      badge.innerText = fa(pendingCount);
+      badge.style.display = pendingCount > 0 ? '' : 'none';
+    }
+    const countTxt = document.getElementById('partnerCountTxt');
+    if (countTxt) countTxt.innerText = `${fa(partnersList.length)} همکار (${fa(pendingCount)} در انتظار تایید)`;
+    renderPartnersList();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function renderPartnersList() {
+  const wrap = document.getElementById('partnersAdminList');
+  if (!wrap) return;
+  if (!partnersList.length) {
+    wrap.innerHTML = '<div class="variant-empty" style="text-align:center;padding:28px">همکار یا درخواست جدیدی با این فیلتر پیدا نشد.</div>';
+    return;
+  }
+  wrap.innerHTML = partnersList.map((p) => `
+    <div class="qa-admin-card" data-partner-card="${p.id}">
+      <div class="qa-admin-head">
+        <div>
+          <b>${esc(p.store_name)}</b>
+          <span style="color:var(--muted);font-size:12.5px;margin-right:8px">${esc(p.contact_name)}</span>
+          <span class="pill ${partnerStatusPill(p.status)}" style="margin-right:6px">${esc(partnerStatusLabel[p.status] || p.status)}</span>
+        </div>
+        <small style="color:var(--muted)">${fmtDate(p.created_at)}</small>
+      </div>
+      <div class="partner-card-grid">
+        <div><span>تلفن تماس</span><b dir="ltr" style="text-align:right">${esc(p.phone)}</b></div>
+        <div><span>شهر</span><b>${esc(p.city || '—')}</b></div>
+        <div><span>سفارش‌ها / حجم خرید</span><b>${fa(p.order_count || 0)} سفارش · ${fa(p.total_spent || 0)} تومان</b></div>
+        <div><span>سطح فعلی</span><b>${esc(p.tier_name || 'تعیین نشده')}</b></div>
+      </div>
+      ${p.address ? `<div style="font-size:12.5px;color:var(--muted)">آدرس: ${esc(p.address)}</div>` : ''}
+      ${p.note ? `<div style="font-size:12.5px;color:var(--text);background:var(--panel2);padding:8px 10px;border-radius:8px;border:1px solid var(--border)">توضیحات درخواست: ${esc(p.note)}</div>` : ''}
+      <div class="partner-card-controls">
+        <select data-p-tier="${p.id}" aria-label="سطح همکاری">
+          ${partnerTiers.map((t) => `<option value="${t.id}" ${Number(t.id) === Number(p.tier_id) ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+        </select>
+        <input data-p-note="${p.id}" type="text" maxlength="400" value="${esc(p.admin_note || '')}" placeholder="یادداشت داخلی مدیر (اختیاری)">
+        ${p.status !== 'approved' ? `<button type="button" class="act-btn ok" data-p-act="approved" data-p-id="${p.id}">${svgIcon('check', 'ui-ic ui-ic-xs')}<span>تایید</span></button>` : ''}
+        ${p.status === 'approved' ? `<button type="button" class="act-btn" data-p-act="save" data-p-id="${p.id}">${svgIcon('save', 'ui-ic ui-ic-xs')}<span>ذخیره سطح</span></button>` : ''}
+        ${p.status === 'approved' ? `<button type="button" class="act-btn" data-p-act="suspended" data-p-id="${p.id}">تعلیق</button>` : ''}
+        ${p.status === 'pending' ? `<button type="button" class="act-btn danger" data-p-act="rejected" data-p-id="${p.id}">رد درخواست</button>` : ''}
+        <button type="button" class="act-btn danger" data-p-del="${p.id}">${svgIcon('trash', 'ui-ic ui-ic-xs')}<span>حذف</span></button>
+      </div>
+    </div>`).join('');
+
+  wrap.querySelectorAll('[data-p-act]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.pId);
+      const act = btn.dataset.pAct;
+      savePartnerRow(id, act === 'save' ? undefined : act);
+    });
+  });
+  wrap.querySelectorAll('[data-p-del]').forEach((btn) => {
+    btn.addEventListener('click', () => deletePartner(Number(btn.dataset.pDel)));
+  });
+}
+
+async function savePartnerRow(id, nextStatus) {
+  const tierEl = document.querySelector(`[data-p-tier="${id}"]`);
+  const noteEl = document.querySelector(`[data-p-note="${id}"]`);
+  const payload = {
+    tier_id: tierEl ? Number(tierEl.value) : undefined,
+    admin_note: noteEl ? noteEl.value.trim() : ''
+  };
+  if (nextStatus) payload.status = nextStatus;
+  try {
+    await api(`/partners/admin/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    const msg = nextStatus === 'approved'
+      ? 'همکار تایید شد و اکنون می‌تواند وارد پنل همکاران شود'
+      : nextStatus === 'rejected'
+        ? 'درخواست همکاری رد شد'
+        : nextStatus === 'suspended'
+          ? 'حساب همکار موقتاً معلق شد'
+          : 'تغییرات سطح همکاری ذخیره شد';
+    showToast(msg);
+    await refreshPartners();
+    await refreshPartnerTiers();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function deletePartner(id) {
+  const p = partnersList.find((x) => x.id === id);
+  if (!p || !confirm(`حذف همکار «${p.store_name}» قطعی است؟`)) return;
+  try {
+    const res = await api(`/partners/admin/${id}`, { method: 'DELETE' });
+    showToast(res.suspendedInstead ? 'به‌دلیل داشتن سفارش قبلی، حساب همکار برای حفظ سوابق معلق شد' : 'همکار حذف شد');
+    await refreshPartners();
+    await refreshPartnerTiers();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+async function refreshPartnerMatrix() {
+  const wrap = document.getElementById('partnerMatrixWrap');
+  if (wrap) wrap.innerHTML = '<p class="variant-empty" style="text-align:center;padding:24px">در حال بارگذاری لیست قیمت‌ها...</p>';
+  try {
+    const res = await api('/partners/admin/matrix');
+    partnerMatrixData = {
+      tiers: Array.isArray(res.tiers) ? res.tiers : [],
+      products: Array.isArray(res.products) ? res.products : []
+    };
+    partnerMatrixDraft = new Map();
+    renderPartnerMatrix();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
+function renderPartnerMatrix() {
+  const wrap = document.getElementById('partnerMatrixWrap');
+  if (!wrap) return;
+  const q = (document.getElementById('partnerMatrixSearch')?.value || '').trim().toLowerCase();
+  const tiers = partnerMatrixData.tiers;
+  if (!tiers.length) {
+    wrap.innerHTML = '<p class="variant-empty" style="text-align:center;padding:24px">ابتدا حداقل یک سطح همکاری تعریف کنید.</p>';
+    return;
+  }
+  const filtered = partnerMatrixData.products.filter((p) => {
+    if (!q) return true;
+    return [p.name, p.brand, p.sku, catNames[p.category] || p.category]
+      .some((f) => String(f || '').toLowerCase().includes(q));
+  });
+  if (!filtered.length) {
+    wrap.innerHTML = '<p class="variant-empty" style="text-align:center;padding:24px">محصولی با این جستجو پیدا نشد.</p>';
+    return;
+  }
+
+  wrap.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>محصول</th>
+          <th>قیمت عادی (تومان)</th>
+          ${tiers.map((t) => `<th>${esc(t.name)}</th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>
+        ${filtered.map((p) => `
+          <tr>
+            <td style="min-width:210px">
+              <b>${esc(p.name)}</b><br>
+              <small style="color:var(--muted)">${esc(p.brand)}${p.sku ? ` · <span dir="ltr">${esc(p.sku)}</span>` : ''}</small>
+            </td>
+            <td style="white-space:nowrap"><b>${fa(p.price)}</b></td>
+            ${tiers.map((t) => {
+              const key = `${p.id}:${t.id}`;
+              const val = partnerMatrixDraft.has(key)
+                ? partnerMatrixDraft.get(key)
+                : (p.prices && p.prices[t.id] !== undefined ? p.prices[t.id] : '');
+              return `<td><input class="partner-matrix-inp" type="number" min="0" step="10000" data-mx-prod="${p.id}" data-mx-tier="${t.id}" value="${esc(val)}" placeholder="قیمت عادی"></td>`;
+            }).join('')}
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+
+  wrap.querySelectorAll('.partner-matrix-inp').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const key = `${inp.dataset.mxProd}:${inp.dataset.mxTier}`;
+      const raw = enDigits(inp.value).replace(/[,٬\s]/g, '').trim();
+      partnerMatrixDraft.set(key, raw);
+    });
+  });
+}
+
+async function savePartnerMatrix() {
+  const entries = [];
+  if (partnerMatrixDraft.size) {
+    for (const [key, val] of partnerMatrixDraft.entries()) {
+      const [pid, tid] = key.split(':').map(Number);
+      entries.push({
+        product_id: pid,
+        tier_id: tid,
+        price: val === '' ? '' : Math.max(0, Math.round(Number(val) || 0))
+      });
+    }
+  } else {
+    document.querySelectorAll('#partnerMatrixWrap .partner-matrix-inp').forEach((inp) => {
+      const raw = enDigits(inp.value).replace(/[,٬\s]/g, '').trim();
+      entries.push({
+        product_id: Number(inp.dataset.mxProd),
+        tier_id: Number(inp.dataset.mxTier),
+        price: raw === '' ? '' : Math.max(0, Math.round(Number(raw) || 0))
+      });
+    });
+  }
+  if (!entries.length) {
+    showToast('تغییری برای ذخیره وجود ندارد', true);
+    return;
+  }
+  const btn = document.getElementById('savePartnerMatrixBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/partners/admin/prices/bulk', {
+      method: 'PUT',
+      body: JSON.stringify({ entries })
+    });
+    showToast(`قیمت‌های همکار ذخیره شد (${fa(res.updated || 0)} ثبت، ${fa(res.cleared || 0)} بازگشت به قیمت عادی)`);
+    await refreshPartnerMatrix();
+    await refreshPartnerTiers();
+  } catch (err) {
+    showToast(err.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadProductPartnerPrices(productId) {
+  const box = document.getElementById('fPartnerPrices');
+  if (!box) return;
+  box.innerHTML = '<div class="variant-empty" style="grid-column:1/-1">در حال بارگذاری سطوح همکاری...</div>';
+  try {
+    let rows = [];
+    if (productId) {
+      const res = await api(`/partners/admin/prices/${productId}`);
+      rows = Array.isArray(res.items) ? res.items : [];
+    } else {
+      const res = await api('/partners/admin/tiers');
+      const list = Array.isArray(res.items) ? res.items : [];
+      rows = list.map((t) => ({ tier_id: t.id, tier_name: t.name, price: '' }));
+    }
+    if (!rows.length) {
+      box.innerHTML = '<div class="variant-empty" style="grid-column:1/-1">هنوز سطح همکاری تعریف نشده است.</div>';
+      return;
+    }
+    box.innerHTML = rows.map((r) => `
+      <div class="field">
+        <label>قیمت همکار ${esc(r.tier_name)} (تومان)</label>
+        <input type="number" min="0" step="10000" dir="ltr" data-tier-id="${Number(r.tier_id)}" value="${r.price !== null && r.price !== undefined && r.price !== '' ? esc(r.price) : ''}" placeholder="خالی = قیمت عادی">
+      </div>`).join('');
+  } catch (err) {
+    box.innerHTML = '<div class="variant-empty" style="grid-column:1/-1">خطا در دریافت قیمت‌های همکاری</div>';
+  }
+}
+
 
 

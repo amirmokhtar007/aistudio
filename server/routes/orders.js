@@ -224,13 +224,20 @@ router.post('/track', trackLimiter, (req, res) => {
 // GET /api/orders  (نیاز به ورود ادمین)
 router.get('/', requireAuth, (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search.slice(0, 100) : '';
+  const type = typeof req.query.type === 'string' ? req.query.type.trim() : '';
   let sql = `
-    SELECT o.id, o.order_number, o.total_amount, o.status, o.address, o.postal_code, o.note, o.created_at,
+    SELECT o.id, o.order_number, o.total_amount, o.status, o.address, o.postal_code, o.note,
+           o.order_type, o.partner_tier_name, o.created_at,
            COALESCE(o.customer_name, c.name) AS customer_name, c.phone AS customer_phone
     FROM orders o
     JOIN customers c ON c.id = o.customer_id
   `;
+  const where = [];
   const params = [];
+  if (type === 'partner' || type === 'retail') {
+    where.push('o.order_type = ?');
+    params.push(type);
+  }
   if (search) {
     const parts = ['o.order_number LIKE ?', 'COALESCE(o.customer_name, c.name) LIKE ?', 'c.phone LIKE ?'];
     const q = `%${search}%`;
@@ -241,8 +248,9 @@ router.get('/', requireAuth, (req, res) => {
       parts.push('c.phone LIKE ?');
       params.push(`%${normalized}%`);
     }
-    sql += ' WHERE (' + parts.join(' OR ') + ')';
+    where.push('(' + parts.join(' OR ') + ')');
   }
+  if (where.length) sql += ' WHERE ' + where.join(' AND ');
   sql += ' ORDER BY o.id DESC';
 
   const orders = db.prepare(sql).all(...params);

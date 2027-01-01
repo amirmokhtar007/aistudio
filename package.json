@@ -9,7 +9,7 @@
     "start": "node server/index.js",
     "seed": "node server/seed.js",
     "build": "node -e \"console.log('Build OK')\"",
-    "lint": "node --check server/index.js && node --check server/db.js && node --check server/seed.js && node --check server/middleware/auth.js && node --check server/middleware/security.js && node --check server/routes/auth.js && node --check server/routes/products.js && node --check server/routes/orders.js && node --check server/routes/customers.js && node --check server/routes/settings.js && node --check server/routes/stats.js && node --check server/routes/reviews.js && node --check server/routes/questions.js && node --check server/routes/articles.js && node --check server/routes/bulk.js"
+    "lint": "node --check server/index.js && node --check server/db.js && node --check server/seed.js && node --check server/middleware/auth.js && node --check server/middleware/partnerAuth.js && node --check server/middleware/security.js && node --check server/routes/auth.js && node --check server/routes/products.js && node --check server/routes/orders.js && node --check server/routes/customers.js && node --check server/routes/settings.js && node --check server/routes/stats.js && node --check server/routes/reviews.js && node --check server/routes/questions.js && node --check server/routes/articles.js && node --check server/routes/bulk.js && node --check server/routes/partners.js"
   },
   "license": "UNLICENSED",
   "dependencies": {

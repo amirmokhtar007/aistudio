@@ -250,6 +250,53 @@ if (!prodCols.includes('cons')) db.exec("ALTER TABLE products ADD COLUMN cons TE
 if (!prodCols.includes('video_url')) db.exec("ALTER TABLE products ADD COLUMN video_url TEXT NOT NULL DEFAULT ''");
 if (!prodCols.includes('sku')) db.exec("ALTER TABLE products ADD COLUMN sku TEXT NOT NULL DEFAULT ''");
 
+// ---------- جداول بخش همکاری و قیمت‌گذاری چندسطحی ----------
+db.exec(`
+CREATE TABLE IF NOT EXISTS partner_tiers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT UNIQUE NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS partners (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  store_name    TEXT NOT NULL,
+  contact_name  TEXT NOT NULL,
+  phone         TEXT UNIQUE NOT NULL,
+  city          TEXT NOT NULL DEFAULT '',
+  address       TEXT NOT NULL DEFAULT '',
+  note          TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL,
+  tier_id       INTEGER REFERENCES partner_tiers(id) ON DELETE SET NULL,
+  status        TEXT NOT NULL DEFAULT 'pending', -- pending | approved | rejected | suspended
+  admin_note    TEXT NOT NULL DEFAULT '',
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS product_partner_prices (
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  tier_id    INTEGER NOT NULL REFERENCES partner_tiers(id) ON DELETE CASCADE,
+  price      INTEGER NOT NULL,
+  PRIMARY KEY (product_id, tier_id)
+);
+`);
+
+const orderCols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
+if (!orderCols.includes('order_type')) db.exec("ALTER TABLE orders ADD COLUMN order_type TEXT NOT NULL DEFAULT 'retail'");
+if (!orderCols.includes('partner_id')) db.exec('ALTER TABLE orders ADD COLUMN partner_id INTEGER REFERENCES partners(id) ON DELETE SET NULL');
+if (!orderCols.includes('partner_tier_name')) db.exec("ALTER TABLE orders ADD COLUMN partner_tier_name TEXT NOT NULL DEFAULT ''");
+
+// ایجاد ۳ سطح همکاری پیش‌فرض فقط اگر جدول خالی باشد
+const tierCount = db.prepare('SELECT COUNT(*) AS n FROM partner_tiers').get().n;
+if (tierCount === 0) {
+  const insTier = db.prepare('INSERT INTO partner_tiers (name, sort_order) VALUES (?, ?)');
+  insTier.run('برنزی', 1);
+  insTier.run('نقره‌ای', 2);
+  insTier.run('طلایی', 3);
+}
+
 // پرکردن یک‌باره مشخصات فنی تفکیک‌شده برای محصولات نمونه قبلی
 const SPEC_BACKFILL = [
   { name: 'MacBook Pro M3 Pro', cpu: 'Apple M3 Pro', gpu: 'Apple GPU (یکپارچه)', ram_gb: 18, storage_gb: 512, display: '14.2 اینچ Liquid Retina XDR', weight_kg: 1.6, dedicated_gpu: 0 },
@@ -271,7 +318,6 @@ for (const item of SPEC_BACKFILL) {
   backfillStmt.run(item);
 }
 
-const orderCols = db.prepare('PRAGMA table_info(orders)').all().map((c) => c.name);
 if (!orderCols.includes('customer_name')) db.exec('ALTER TABLE orders ADD COLUMN customer_name TEXT');
 if (!orderCols.includes('stock_deducted')) db.exec('ALTER TABLE orders ADD COLUMN stock_deducted INTEGER NOT NULL DEFAULT 0');
 if (!orderCols.includes('address')) db.exec("ALTER TABLE orders ADD COLUMN address TEXT NOT NULL DEFAULT ''");

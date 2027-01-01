@@ -72,6 +72,7 @@
     <button type="button" class="nav-item" data-page="reviewsPage" onclick="goPage('reviewsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-star"/></svg><span>نظرات</span><span class="badge" id="sideReviewBadge" style="display:none">۰</span></button>
     <button type="button" class="nav-item" data-page="questionsPage" onclick="goPage('questionsPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-info"/></svg><span>پرسش و پاسخ</span><span class="badge" id="sideQuestionBadge" style="display:none">۰</span></button>
     <button type="button" class="nav-item" data-page="articlesPage" onclick="goPage('articlesPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-type"/></svg><span>راهنمای خرید</span></button>
+    <button type="button" class="nav-item" data-page="partnersPage" onclick="goPage('partnersPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-users"/></svg><span>همکاران</span><span class="badge" id="sidePartnerBadge" style="display:none">۰</span></button>
     <button type="button" class="nav-item" data-page="customersPage" onclick="goPage('customersPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-users"/></svg><span>مشتریان</span></button>
     <button type="button" class="nav-item" data-page="customizePage" onclick="goPage('customizePage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-palette"/></svg><span>ظاهر و متن سایت</span></button>
     <button type="button" class="nav-item" data-page="installmentPage" onclick="goPage('installmentPage',this)"><svg class="ui-ic" aria-hidden="true"><use href="#ic-wallet"/></svg><span>اقساط و سود</span></button>
@@ -135,7 +136,14 @@
     <section id="ordersPage" class="page">
       <div class="panel">
         <div class="panel-head"><h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-box"/></svg>مدیریت سفارش‌ها</h3><button class="btn btn-ghost" type="button" onclick="exportOrdersCsv()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-download"/></svg><span>خروجی CSV</span></button></div>
-        <div class="toolbar"><input id="orderSearch" type="search" placeholder="جستجوی نام مشتری، شماره تماس یا شماره سفارش..." oninput="renderOrders()"></div>
+        <div class="toolbar">
+          <input id="orderSearch" type="search" placeholder="جستجوی نام مشتری، شماره تماس یا شماره سفارش..." oninput="renderOrders()">
+          <select id="orderTypeFilter" onchange="renderOrders()">
+            <option value="all">همه سفارش‌ها</option>
+            <option value="retail">سفارش‌های عادی</option>
+            <option value="partner">سفارش‌های همکار</option>
+          </select>
+        </div>
         <div class="table-wrap"><table><thead><tr><th>شماره سفارش</th><th>مشتری و آدرس</th><th>محصول</th><th>مبلغ</th><th>تاریخ</th><th>وضعیت</th></tr></thead><tbody id="ordersTable"></tbody></table></div>
       </div>
     </section>
@@ -187,6 +195,59 @@
             <thead><tr><th>عنوان مقاله</th><th>موضوع</th><th>محصولات متصل</th><th>زمان مطالعه</th><th>وضعیت</th><th>عملیات</th></tr></thead>
             <tbody id="articlesTable"></tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="partnersPage" class="page">
+      <div class="panel">
+        <div class="panel-head">
+          <h3 class="head-ic"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-users"/></svg>بخش همکاری و فروش عمده</h3>
+          <a class="btn btn-ghost" href="/partner" target="_blank" rel="noopener"><span>مشاهده پنل همکاران</span><svg class="ui-ic ui-ic-xs" aria-hidden="true"><use href="#ic-arrow-left"/></svg></a>
+        </div>
+
+        <div class="bulk-tabs" role="tablist">
+          <button type="button" class="bulk-tab active" data-ptab="list" onclick="switchPartnerTab('list')">درخواست‌ها و همکاران</button>
+          <button type="button" class="bulk-tab" data-ptab="tiers" onclick="switchPartnerTab('tiers')">سطوح همکاری</button>
+          <button type="button" class="bulk-tab" data-ptab="matrix" onclick="switchPartnerTab('matrix')">قیمت‌گذاری اختصاصی محصولات</button>
+        </div>
+
+        <div id="partnerPaneList" class="bulk-pane active">
+          <div class="toolbar">
+            <select id="partnerStatusFilter" onchange="refreshPartners()">
+              <option value="all">همه وضعیت‌ها</option>
+              <option value="pending">در انتظار تایید</option>
+              <option value="approved">تایید شده</option>
+              <option value="rejected">رد شده</option>
+              <option value="suspended">معلق</option>
+            </select>
+            <span class="spacer"></span>
+            <span id="partnerCountTxt" style="color:var(--muted);font-size:13px"></span>
+          </div>
+          <div id="partnersAdminList" class="qa-admin-list"></div>
+        </div>
+
+        <div id="partnerPaneTiers" class="bulk-pane">
+          <form class="partner-tier-add" onsubmit="event.preventDefault();addPartnerTier()">
+            <input id="newTierName" type="text" maxlength="40" placeholder="نام سطح جدید (مثلاً VIP یا همکار عمده)">
+            <button type="submit" class="btn btn-primary btn-auto"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-plus"/></svg><span>افزودن سطح</span></button>
+          </form>
+          <div class="table-wrap" style="margin-top:12px">
+            <table>
+              <thead><tr><th>نام سطح</th><th>تعداد همکاران</th><th>محصولات قیمت‌گذاری‌شده</th><th>عملیات</th></tr></thead>
+              <tbody id="partnerTiersTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="partnerPaneMatrix" class="bulk-pane">
+          <div class="toolbar">
+            <input id="partnerMatrixSearch" type="search" placeholder="جستجوی محصول، کد یا برند..." oninput="renderPartnerMatrix()">
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-primary btn-auto" id="savePartnerMatrixBtn" onclick="savePartnerMatrix()"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-save"/></svg><span>ذخیره همه قیمت‌ها</span></button>
+          </div>
+          <p class="small-note" style="margin-top:0;margin-bottom:10px">قیمت اختصاصی هر محصول را برای هر سطح همکاری (به تومان) وارد کنید. خالی گذاشتن یعنی استفاده از قیمت عادی فروشگاه.</p>
+          <div class="table-wrap" id="partnerMatrixWrap"></div>
         </div>
       </div>
     </section>
@@ -542,6 +603,15 @@
         <div class="field"><label for="fCons">نقاط ضعف (هر مورد در یک خط)</label><textarea id="fCons" rows="3" maxlength="1200" placeholder="نبود درگاه کارت‌خوان&#10;وزن آداپتور نسبتاً زیاد"></textarea></div>
         <div class="field" style="grid-column:1/-1"><label for="fVideoUrl">لینک ویدیوی بررسی (اختیاری — MP4/WebM مستقیم یا لینک آپارات/یوتیوب)</label><input id="fVideoUrl" type="url" maxlength="500" placeholder="https://..." style="direction:ltr;text-align:left"></div>
       </div>
+    </div>
+    <div class="review-editor" aria-label="قیمت‌های اختصاصی همکاران">
+      <div class="variant-head">
+        <div>
+          <strong>قیمت‌های اختصاصی همکاران (اختیاری)</strong>
+          <small>به تومان — فقط برای همکاران تایید‌شده در پنل /partner نمایش داده می‌شود.</small>
+        </div>
+      </div>
+      <div id="fPartnerPrices" class="form-grid"></div>
     </div>
     <div class="modal-actions"><button class="btn btn-primary" type="submit"><svg class="ui-ic ui-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>ذخیره محصول</span></button><button class="btn btn-ghost" type="button" onclick="closeModal()">انصراف</button></div>
   </form>

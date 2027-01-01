@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>پنل همکاری و فروش عمده | لپ تاپ خانه</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/partner.css">
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="ic-laptop" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></symbol>
+  <symbol id="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+  <symbol id="ic-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+  <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="ic-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></symbol>
+  <symbol id="ic-box" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m12 12 8-4.5M12 12v9M12 12 4 7.5"/></symbol>
+  <symbol id="ic-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="ic-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+  <symbol id="ic-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="ic-tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/></symbol>
+  <symbol id="ic-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="ic-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5Z"/></symbol>
+  <symbol id="ic-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></symbol>
+  <symbol id="ic-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+</svg>
+
+<!-- صفحه ورود و ثبت درخواست همکاری -->
+<div id="authScreen" class="auth-shell">
+  <header class="auth-topbar">
+    <a class="brand-link" href="/">
+      <span class="brand-mark"><svg class="p-ic" aria-hidden="true"><use href="#ic-laptop"/></svg></span>
+      <span>لپ تاپ خانه · بخش همکاران</span>
+    </a>
+    <div style="display:flex;gap:8px;align-items:center">
+      <a class="btn btn-ghost" href="/"><svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-home"/></svg><span>بازگشت به فروشگاه</span></a>
+      <button type="button" class="btn btn-ghost btn-icon" id="authThemeBtn" onclick="toggleTheme()" aria-label="تغییر تم">
+        <svg class="p-ic" aria-hidden="true"><use href="#ic-moon"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="auth-grid">
+    <section class="auth-pitch">
+      <span class="pitch-tag">پرتال ویژه فروشندگان و همکاران</span>
+      <h1>خرید مستقیم لپ‌تاپ با <em>قیمت اختصاصی سطح همکاری</em></h1>
+      <p>درخواست همکاری خود را ثبت کنید تا پس از بررسی و تایید مدیر، به لیست قیمت لحظه‌ای متناسب با سطح خود و ثبت سریع سفارش عمده دسترسی داشته باشید.</p>
+      <ul class="pitch-list">
+        <li>
+          <span class="dot-ic"><svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-tag"/></svg></span>
+          <div><b>قیمت‌گذاری اختصاصی هر مدل</b><small>قیمت همکار هر محصول دقیقاً بر اساس سطح شما (برنزی، نقره‌ای، طلایی و...) تعیین می‌شود.</small></div>
+        </li>
+        <li>
+          <span class="dot-ic"><svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-list"/></svg></span>
+          <div><b>لیست قیمت سریع و خروجی CSV</b><small>مقایسه آنی قیمت عادی و قیمت همکار، فیلتر برند و دسته و دانلود فایل لیست قیمت.</small></div>
+        </li>
+        <li>
+          <span class="dot-ic"><svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-shield"/></svg></span>
+          <div><b>محاسبه و ثبت سفارش مستقیم</b><small>موجودی انبار و مبالغ در لحظه ثبت به‌صورت دقیق از سرور محاسبه و پیگیری می‌شوند.</small></div>
+        </li>
+      </ul>
+    </section>
+
+    <section class="auth-card" aria-label="ورود یا درخواست همکاری">
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-auth-tab="login" onclick="switchAuthTab('login')">ورود همکاران</button>
+        <button type="button" class="auth-tab" data-auth-tab="register" onclick="switchAuthTab('register')">درخواست همکاری</button>
+      </div>
+
+      <form id="partnerLoginForm" class="auth-form active" autocomplete="on">
+        <div class="field">
+          <label for="loginPhone">شماره تماس ثبت‌شده</label>
+          <input id="loginPhone" type="tel" inputmode="tel" dir="ltr" placeholder="09123456789" required autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="loginPass">رمز عبور</label>
+          <input id="loginPass" type="password" dir="ltr" placeholder="••••••••" required autocomplete="current-password">
+        </div>
+        <div id="loginMsg" class="msg-box" role="alert"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="loginSubmitBtn">ورود به پنل همکار</button>
+        <p class="auth-note">قیمت‌های عمده تنها پس از تایید مدیر نمایش داده می‌شوند.</p>
+      </form>
+
+      <form id="partnerRegisterForm" class="auth-form" autocomplete="on">
+        <div class="form-row-2">
+          <div class="field">
+            <label for="regStore">نام فروشگاه / مجموعه *</label>
+            <input id="regStore" type="text" maxlength="100" required placeholder="فروشگاه رایانه نمونه">
+          </div>
+          <div class="field">
+            <label for="regContact">نام و نام خانوادگی رابط *</label>
+            <input id="regContact" type="text" maxlength="80" required placeholder="علی رضایی">
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="field">
+            <label for="regPhone">شماره موبایل *</label>
+            <input id="regPhone" type="tel" inputmode="tel" dir="ltr" maxlength="15" required placeholder="09123456789">
+          </div>
+          <div class="field">
+            <label for="regCity">شهر *</label>
+            <input id="regCity" type="text" maxlength="60" required placeholder="تهران">
+          </div>
+        </div>
+        <div class="field">
+          <label for="regAddress">آدرس فروشگاه (اختیاری)</label>
+          <input id="regAddress" type="text" maxlength="300" placeholder="خیابان ولیعصر، پاساژ...">
+        </div>
+        <div class="field">
+          <label for="regPass">رمز عبور دلخواه (حداقل ۸ کاراکتر) *</label>
+          <input id="regPass" type="password" dir="ltr" minlength="8" maxlength="200" required autocomplete="new-password" placeholder="حداقل ۸ کاراکتر">
+        </div>
+        <div class="field">
+          <label for="regNote">توضیح کوتاه درباره فعالیت و حجم خرید (اختیاری)</label>
+          <textarea id="regNote" rows="2" maxlength="600" placeholder="مثلاً فروش حضوری لپ‌تاپ و لوازم جانبی، خرید ماهانه ۱۰ تا ۲۰ دستگاه"></textarea>
+        </div>
+        <div id="regMsg" class="msg-box" role="alert"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="regSubmitBtn">ثبت درخواست همکاری</button>
+        <p class="auth-note">پس از ثبت، درخواست شما بررسی و سطح همکاری توسط مدیر تعیین می‌شود.</p>
+      </form>
+    </section>
+  </main>
+</div>
+
+<!-- فضای اصلی پنل همکار (پس از ورود) -->
+<div id="portalScreen" class="portal-shell" style="display:none">
+  <header class="portal-header">
+    <div class="portal-header-inner">
+      <div class="portal-id">
+        <span class="brand-mark"><svg class="p-ic" aria-hidden="true"><use href="#ic-laptop"/></svg></span>
+        <div class="portal-id-txt">
+          <b id="partnerStoreTitle">پنل همکار</b>
+          <small id="partnerContactSub"></small>
+        </div>
+        <span id="partnerTierBadge" class="tier-badge"></span>
+      </div>
+      <div class="portal-actions">
+        <a class="btn btn-ghost" href="/"><svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-home"/></svg><span>فروشگاه</span></a>
+        <button type="button" class="btn btn-ghost btn-icon" id="portalThemeBtn" onclick="toggleTheme()" aria-label="تغییر تم">
+          <svg class="p-ic" aria-hidden="true"><use href="#ic-moon"/></svg>
+        </button>
+        <button type="button" class="btn btn-danger" onclick="partnerLogout()"><svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-logout"/></svg><span>خروج</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="portal-main">
+    <div class="portal-tabs" role="tablist">
+      <button type="button" class="portal-tab active" data-tab="catalog" onclick="switchPortalTab('catalog')">
+        <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-list"/></svg><span>لیست قیمت سریع</span>
+      </button>
+      <button type="button" class="portal-tab" data-tab="orders" onclick="switchPortalTab('orders')">
+        <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-box"/></svg><span>سفارش‌های من</span>
+      </button>
+    </div>
+
+    <!-- تب لیست قیمت -->
+    <section id="paneCatalog" class="tab-pane active">
+      <div class="panel">
+        <div class="toolbar">
+          <div class="search-box">
+            <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-search"/></svg>
+            <input id="catSearch" type="search" placeholder="جستجوی نام مدل، کد محصول (SKU)، برند یا پردازنده..." oninput="renderCatalog()">
+          </div>
+          <select id="catCategory" onchange="renderCatalog()">
+            <option value="all">همه دسته‌ها</option>
+            <option value="gaming">گیمینگ</option>
+            <option value="work">اداری و حرفه‌ای</option>
+            <option value="engineering">مهندسی</option>
+            <option value="ultrabook">اولترابوک</option>
+            <option value="student">دانشجویی</option>
+          </select>
+          <select id="catBrand" onchange="renderCatalog()">
+            <option value="all">همه برندها</option>
+          </select>
+          <label class="check-chip">
+            <input id="catInStock" type="checkbox" onchange="renderCatalog()">
+            <span>فقط موجود</span>
+          </label>
+          <button type="button" class="btn btn-accent" id="downloadCsvBtn" onclick="downloadPartnerCsv()">
+            <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-download"/></svg><span>دانلود CSV</span>
+          </button>
+        </div>
+        <div class="meta-line">
+          <span id="catalogCountTxt">در حال بارگذاری...</span>
+          <span>تمام مبالغ به تومان هستند. مدل‌های بدون قیمت اختصاصی با قیمت عادی فروشگاه نمایش داده می‌شوند.</span>
+        </div>
+      </div>
+
+      <div class="panel table-panel">
+        <div class="table-wrap">
+          <table class="price-table">
+            <thead>
+              <tr>
+                <th>محصول و مشخصات</th>
+                <th>کانفیگ</th>
+                <th>موجودی</th>
+                <th>قیمت عادی</th>
+                <th>قیمت همکار شما</th>
+                <th>تعداد سفارش</th>
+              </tr>
+            </thead>
+            <tbody id="catalogTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- تب سفارش‌های همکار -->
+    <section id="paneOrders" class="tab-pane">
+      <div class="panel table-panel">
+        <div class="table-wrap">
+          <table class="price-table">
+            <thead>
+              <tr>
+                <th>شماره سفارش</th>
+                <th>اقلام</th>
+                <th>سطح</th>
+                <th>جمع کل (تومان)</th>
+                <th>تاریخ</th>
+                <th>وضعیت</th>
+              </tr>
+            </thead>
+            <tbody id="partnerOrdersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- نوار خلاصه چسبان سفارش -->
+<div id="stickyOrderBar" class="sticky-bar" aria-live="polite">
+  <div class="sticky-bar-inner">
+    <div class="bar-summary">
+      <div class="bar-stat"><small>اقلام انتخاب‌شده</small><b id="barItemCount">۰ مدل (۰ عدد)</b></div>
+      <div class="bar-stat"><small>سود همکاری در این سفارش</small><b id="barSavings">۰ تومان</b></div>
+      <div class="bar-stat"><small>جمع کل قابل پرداخت</small><b id="barTotal" class="green">۰ تومان</b></div>
+    </div>
+    <div class="bar-btns">
+      <button type="button" class="btn btn-ghost" onclick="clearOrderSelection()">پاک کردن</button>
+      <button type="button" class="btn btn-primary" onclick="openCheckoutModal()">
+        <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>تکمیل و ثبت سفارش</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- مودال نهایی‌سازی سفارش -->
+<div id="checkoutModal" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+  <form id="checkoutForm" class="modal">
+    <div class="modal-head">
+      <h3 id="checkoutTitle">تایید نهایی سفارش همکار</h3>
+      <button type="button" class="btn btn-ghost btn-icon" onclick="closeCheckoutModal()" aria-label="بستن">
+        <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-x"/></svg>
+      </button>
+    </div>
+    <div id="checkoutLines" class="order-lines"></div>
+    <div class="form-row-2">
+      <div class="field">
+        <label for="coAddress">آدرس تحویل</label>
+        <input id="coAddress" type="text" maxlength="400" placeholder="آدرس فروشگاه یا انبار">
+      </div>
+      <div class="field">
+        <label for="coPostal">کد پستی ۱۰ رقمی (اختیاری)</label>
+        <input id="coPostal" type="text" inputmode="numeric" dir="ltr" maxlength="10" placeholder="1234567890">
+      </div>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <label for="coNote">توضیحات یا نحوه ارسال (اختیاری)</label>
+      <textarea id="coNote" rows="2" maxlength="300" placeholder="مثلاً ارسال با تیپاکس، صدور فاکتور رسمی..."></textarea>
+    </div>
+    <div class="order-total-row">
+      <span>جمع کل سفارش همکار</span>
+      <strong id="coTotalTxt">۰ تومان</strong>
+    </div>
+    <div id="coMsg" class="msg-box" style="margin-bottom:12px" role="alert"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" onclick="closeCheckoutModal()">بازگشت</button>
+      <button type="submit" class="btn btn-primary" id="coSubmitBtn">
+        <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg><span>ثبت نهایی سفارش</span>
+      </button>
+    </div>
+  </form>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite">
+  <svg class="p-ic p-ic-sm" aria-hidden="true"><use href="#ic-check"/></svg>
+  <span></span>
+</div>
+
+<script src="/js/partner.js"></script>
+</body>
+</html>

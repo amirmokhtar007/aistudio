@@ -18,6 +18,7 @@ const reviewRoutes = require('./routes/reviews');
 const questionRoutes = require('./routes/questions');
 const articleRoutes = require('./routes/articles');
 const bulkRoutes = require('./routes/bulk');
+const partnerRoutes = require('./routes/partners');
 
 // کلید امضای توکن ورود: در production کلید پیش‌فرض/کوتاه پذیرفته نمی‌شود
 const DEFAULT_SECRET = 'change-this-secret-key-before-deploy';
@@ -54,6 +55,7 @@ app.use('/api/reviews', reviewRoutes);
 app.use('/api/questions', questionRoutes);
 app.use('/api/articles', articleRoutes);
 app.use('/api/bulk', bulkRoutes);
+app.use('/api/partners', partnerRoutes);
 
 // مسیر ناشناخته‌ی API باید JSON برگرداند، نه صفحه‌ی HTML
 app.all('/api/*', (req, res) => {
@@ -269,6 +271,7 @@ function renderSsrFooter(siteName) {
         <ul class="footer-links">
           <li><a href="/">صفحه اصلی</a></li>
           <li><a href="/blog">راهنمای خرید</a></li>
+          <li><a href="/partner">همکاری و فروش همکار</a></li>
           <li><a href="/advice">مشاوره تخصصی</a></li>
           <li><a href="/track">پیگیری سفارش</a></li>
         </ul>
@@ -1331,9 +1334,15 @@ ${renderSsrFooter(siteName)}
   res.type('html').send(html);
 });
 
+app.get(['/partner', '/partner/'], (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.sendFile(path.join(__dirname, '..', 'public', 'partner.html'));
+});
+
 app.get('/robots.txt', (req, res) => {
   const baseUrl = getBaseUrl(req);
-  res.type('text/plain; charset=utf-8').send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`);
+  res.type('text/plain; charset=utf-8').send(`User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /partner\nDisallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`);
 });
 
 app.get('/sitemap.xml', (req, res) => {

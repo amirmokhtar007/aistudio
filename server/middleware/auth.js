@@ -16,7 +16,7 @@ function requireAuth(req, res, next) {
   try {
     // الگوریتم صریحاً ثابت می‌شود تا توکن‌های alg:none یا الگوریتم‌های ناخواسته پذیرفته نشوند
     const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: [ALGORITHM] });
-    if (!payload || typeof payload !== 'object' || !payload.id) {
+    if (!payload || typeof payload !== 'object' || !payload.id || (payload.role && payload.role !== 'admin')) {
       return res.status(401).json({ error: 'نشست شما منقضی شده، دوباره وارد شوید.' });
     }
     req.admin = payload;

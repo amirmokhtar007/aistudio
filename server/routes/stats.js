@@ -55,6 +55,7 @@ router.get('/', requireAuth, (req, res) => {
 
   const recentOrders = db.prepare(`
     SELECT o.order_number, COALESCE(o.customer_name, c.name) AS customer_name, o.total_amount, o.status,
+           o.order_type, o.partner_tier_name,
            (SELECT p.name FROM order_items oi JOIN products p ON p.id = oi.product_id
             WHERE oi.order_id = o.id LIMIT 1) AS first_product
     FROM orders o JOIN customers c ON c.id = o.customer_id
